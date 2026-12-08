@@ -6,15 +6,29 @@ extends Node2D
 ## shares: when it drops under one share (Eco.ANT_MEMBER_HP) with two ants alive, one ant
 ## dies where it stands and never comes back. Bites and healing count the ants still alive.
 ##
-## Movement is the moss's rule (straight, turn when blocked), one cell per second.
+## Movement, one cell per second: Rules.ant_step (ECO-013) - straight along a corridor, a
+## random way at a junction, back only at a dead end. Before ECO-013 it was the moss's rule.
 ## Hungry (HP under Eco.ANT_EAT_BELOW_HP) and standing on a cell with prey, it stops and
 ## eats: a bud or flower in the cell first, otherwise a crawling moss within reach. The two
 ## ants stand on either side of the prey, facing it, and bite in turn. When the prey dies
 ## its nutrient moves onto the unit. Nothing is done with that nutrient yet (nests come in
 ## stage two): it returns to the soil when the unit starves.
 ##
-## The scene supplies `find_prey` and settles what the signals report; this node changes
-## the grid in no way.
+## Stage two (ECO-007): a unit with a `nest` is a worker. It wanders and eats exactly as
+## before; once it carries Eco.WORKER_HAUL or more it walks home by the shortest way, and
+## the scene empties it into the nest when it stands on the nest cell.
+## ECO-010: there, if it is hungry, it also eats from the store; and a weak worker walks
+## home to eat as long as the store holds something.
+## ECO-012: the eating line is halved with one ant left. A worker left with one ant gets the
+## second back at the nest (`add_member`, called by the scene). A worker that is not hungry
+## can take prey for the nest without gaining HP (`gathering`): switched off for now, see
+## Eco.WORKER_GATHER_LEVEL.
+##
+## ECO-019: the prey can also be a young tier-three creature out in the tunnel ("young"),
+## held and eaten the way a crawling moss is.
+##
+## The scene supplies `find_prey` and `steer`, and settles what the signals report; this
+## node changes the grid in no way.
 
 const Spec := preload("res://scripts/burrow/grid_spec.gd")
 const Eco := preload("res://scripts/eco/eco_spec.gd")
@@ -27,12 +41,16 @@ signal ate(unit: Node2D, kind: String, gained: int, overflow: int)
 signal member_died(unit: Node2D)
 ## Out of HP. `had` is the nutrient it carried; the scene returns it to the soil.
 signal starved(unit: Node2D, had: int)
+## A predator took its last ant (ECO-014). What the unit held went with it.
+signal eaten(unit: Node2D)
 ## Fired at the centre of every cell it reaches, after HP is settled.
 signal arrived(unit: Node2D)
 ## Every closing animation is over and the node can go.
 signal gone(unit: Node2D)
+## ECO-020: its ants have bitten a hero beside it; the scene deals the damage.
+signal struck(unit: Node2D)
 
-enum Phase { HATCH, TURN, MOVE, STUCK, EAT, DEAD }
+enum Phase { HATCH, TURN, MOVE, STUCK, EAT, DEAD, FIGHT }
 
 const REVERSE_SECONDS := 0.3      ## about-turn at a dead end; part of the one-second step
 const SPREAD := 0.245             ## cells from the unit's point to each ant while walking
@@ -60,6 +78,22 @@ var meals := 0
 var alive := true
 var phase: int = Phase.HATCH
 var age := 0.0
+# --- stage two (ECO-007): a unit that belongs to a nest is a worker of it
+var nest: Node2D = null            ## home nest, or null for a wild unit
+var body := 0                      ## nutrient the nest paid to raise it; returns to the soil with it
+var homing := false                ## walking home by the shortest way
+var moves_since_meal := 9999
+var gathering := false             ## its current (or last) prey was taken for the nest, not out of hunger
+var home_visits := 0               ## times it stood on its nest cell since it was left with one ant
+## func(unit: Node2D, from: Vector2i, dir: Vector2i) -> Vector2i: the way to take from `from`,
+## or Vector2i.ZERO to wander by the usual rule. Set by the scene.
+var steer := Callable()
+## ECO-020. func(unit: Node2D) -> bool: a hero stands on its cell or right beside it. Then it
+## stays where it is and bites once every Eco.ANT_BITE_SECONDS; that comes before eating.
+var fights := Callable()
+var slain := false                 ## ECO-020: a hero killed it (the scene tells that from starving)
+var level := 1                     ## which species of its tribe it is, fixed at birth (ECO-025). The scene sets it.
+var hp_cap := Eco.ANT_HP_MAX    ## its species' cap. The scene sets it.
 
 # --- presentation state
 var pos := Vector2.ZERO           ## cells, continuous: the point between the two ants
@@ -151,18 +185,23 @@ func _finish_phase() -> void:
 			dir = _next_dir
 			pos = Spec.center(cell)
 			total_moves += 1
-			hp -= Eco.ANT_HP_COST
+			moves_since_meal += 1
+			hp = Rules.ant_move_hp(hp, total_moves)
 			if hp <= 0:
 				_die()
 				return
 			_settle_members()
 			arrived.emit(self)
-			if not _try_eat():
+			if not _fight() and not _try_eat():
 				_plan()
 		Phase.EAT:
 			_end_bite()
+		Phase.FIGHT:
+			struck.emit(self)
+			if alive and not _fight() and not _try_eat():
+				_plan()
 		_:
-			if not _try_eat():
+			if not _fight() and not _try_eat():
 				_plan()
 
 
@@ -178,7 +217,86 @@ func _settle_members() -> void:
 				k = i
 		_to_corpse(_ants[k])
 		_ants.remove_at(k)
+		home_visits = 0
 		member_died.emit(self)
+
+
+## A predator takes one ant (ECO-014): the one walking behind, carried off whole, no body
+## left. Returns the nutrient that goes with it (Rules.ant_share). The unit lives on with the
+## other ant and one share of HP less; if that was the last one, the unit is gone.
+func take_member() -> int:
+	if not alive:
+		return 0
+	var share: Dictionary = Rules.ant_share(carried, body, members)
+	carried -= share.carried
+	body -= share.body
+	var k := 0
+	for i in _ants.size():
+		if _ants[i].off < _ants[k].off:
+			k = i
+	if not _ants.is_empty():
+		_ants[k].look.queue_free()
+		_ants.remove_at(k)
+	members -= 1
+	home_visits = 0
+	if members >= 1:
+		hp = clampi(hp - Eco.ANT_MEMBER_HP, 1, Rules.ant_hp_cap(members, hp_cap))
+		return share.carried + share.body
+	hp = 0
+	alive = false
+	if phase == Phase.EAT and (_prey_kind == "moss" or _prey_kind == "young") and is_instance_valid(_prey) and _prey.alive:
+		_prey.release()
+	_prey = null
+	phase = Phase.DEAD
+	eaten.emit(self)
+	return share.carried + share.body
+
+
+## The nest gives the unit its second ant back (ECO-012). The new one walks behind.
+func add_member() -> void:
+	if not alive or members >= Eco.ANT_MEMBERS:
+		return
+	members += 1
+	hp = mini(hp + Eco.ANT_MEMBER_HP, Rules.ant_hp_cap(members, hp_cap))
+	home_visits = 0
+	for a in _ants:
+		if a.off <= 0.0:
+			a.off = 0.01
+	var look := Node2D.new()
+	look.set_script(Look)
+	look.manual = true
+	add_child(look)
+	look.play(&"idle")
+	look.advance(0.21 + 0.13 * (uid % 5))
+	_ants.append({"look": look, "off": -0.01, "bit": false, "hit": false})
+	_sync()
+
+
+## ECO-020: with a hero in reach the unit stands and bites.
+func _fight() -> bool:
+	if not fights.is_valid() or not fights.call(self):
+		return false
+	phase = Phase.FIGHT
+	_t = 0.0
+	_dur = Eco.ANT_BITE_SECONDS
+	_play_all(&"attack")
+	return true
+
+
+## ECO-020: a hero's blow lands on the unit. One ant dies when the HP no longer covers two
+## shares; at 0 the unit is dead and the scene returns what it held to the soil.
+func hurt(damage: int) -> void:
+	if not alive:
+		return
+	hp -= damage
+	if hp > 0:
+		_settle_members()
+		return
+	slain = true
+	if phase == Phase.EAT and (_prey_kind == "moss" or _prey_kind == "young") and is_instance_valid(_prey) and _prey.alive:
+		_prey.release()
+	_prey = null
+	_die()
 
 
 func _to_corpse(a: Dictionary) -> void:
@@ -190,8 +308,9 @@ func _die() -> void:
 	alive = false
 	hp = 0
 	members = 0
-	var had := carried
+	var had := carried + body
 	carried = 0
+	body = 0
 	for a in _ants:
 		_to_corpse(a)
 	_ants.clear()
@@ -202,14 +321,20 @@ func _die() -> void:
 # ------------------------------------------------------------------ eating
 
 func _try_eat() -> bool:
-	if not Rules.ant_wants_food(hp) or not find_prey.is_valid():
+	if not find_prey.is_valid():
+		return false
+	var hungry := Rules.ant_wants_food(hp, members)
+	if not hungry and not Rules.worker_gathers(nest != null, homing, carried):
 		return false
 	var found: Dictionary = find_prey.call(cell)
 	if found.is_empty():
 		return false
+	if not hungry and not Rules.worker_takes(found.kind):
+		return false
+	gathering = not hungry
 	_prey = found.node
 	_prey_kind = found.kind
-	if _prey_kind == "moss":
+	if _prey_kind == "moss" or _prey_kind == "young":
 		_prey.hold(Spec.center(cell))
 	phase = Phase.EAT
 	_start_bite()
@@ -243,7 +368,8 @@ func _end_bite() -> void:
 	var got := -1
 	if is_instance_valid(_prey) and _prey.alive:
 		got = _prey.bitten(Rules.ant_bite_damage(members))
-		hp = mini(hp + Rules.ant_bite_heal(members), Rules.ant_hp_cap(members))
+		if not gathering:
+			hp = mini(hp + Rules.ant_bite_heal(members), Rules.ant_hp_cap(members, hp_cap))
 		if got < 0:
 			_start_bite()
 			return
@@ -251,16 +377,39 @@ func _end_bite() -> void:
 		var res := Rules.ant_take(carried, got)
 		carried = res.carried
 		meals += 1
+		moves_since_meal = 0
+		if nest != null and carried >= Eco.WORKER_HAUL:
+			head_home()
 		ate.emit(self, _prey_kind, res.gained, res.overflow)
 	_prey = null
 	for a in _ants:
 		a.look.play(&"idle")
-	# still hungry and something else is right here: carry on eating
-	if not _try_eat():
+	# a hero beside it comes first; otherwise, still hungry and something else right here:
+	# carry on eating
+	if not _fight() and not _try_eat():
 		_plan()
 
 
 # ------------------------------------------------------------------ movement
+
+## Start walking home (a worker with enough to bring).
+func head_home() -> void:
+	homing = true
+	replan()
+
+
+## Forget the step planned ahead: the errand changed.
+func replan() -> void:
+	_after = NO_CELL
+
+
+func _decide(from: Vector2i, d: Vector2i) -> Dictionary:
+	if steer.is_valid():
+		var want: Vector2i = steer.call(self, from, d)
+		if want != Vector2i.ZERO and grid.is_open(from + want):
+			return {"moved": true, "pos": from + want, "dir": want}
+	return Rules.ant_step(from, d, grid.is_open, rng)
+
 
 func _plan() -> void:
 	_t = 0.0
@@ -268,7 +417,7 @@ func _plan() -> void:
 	if _after != NO_CELL and grid.is_open(_after):
 		step = {"moved": true, "pos": _after, "dir": _after_dir}
 	else:
-		step = Rules.next_step(cell, dir, grid.is_open, rng)
+		step = _decide(cell, dir)
 	_after = NO_CELL
 	if not step.moved:
 		phase = Phase.STUCK
@@ -279,7 +428,7 @@ func _plan() -> void:
 		return
 	_next = step.pos
 	_next_dir = step.dir
-	var ahead := Rules.next_step(_next, _next_dir, grid.is_open, rng)
+	var ahead := _decide(_next, _next_dir)
 	if ahead.moved:
 		_after = ahead.pos
 		_after_dir = ahead.dir

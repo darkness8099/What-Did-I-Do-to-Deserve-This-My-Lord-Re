@@ -24,8 +24,10 @@ signal ecology_done(moss: Node2D, result: Dictionary)
 signal arrived(moss: Node2D)
 ## Fired when the starving animation has finished and the node can go.
 signal gone(moss: Node2D)
+## ECO-020: it has hit out at a hero beside it; the scene deals the damage.
+signal struck(moss: Node2D)
 
-enum Phase { HATCH, WAIT, TURN, MOVE, STUCK, DIE, HELD }
+enum Phase { HATCH, WAIT, TURN, MOVE, STUCK, DIE, HELD, FIGHT }
 
 const TURN_SECONDS := 0.22        ## changing heading; part of the one-second step, not extra
 const REVERSE_SECONDS := 0.36     ## about-turn at a dead end
@@ -48,6 +50,12 @@ var alive := true
 var phase: int = Phase.HATCH
 var age := 0.0                    ## seconds since it came into being
 var held := false                 ## caught by a predator: it no longer moves or acts, and will die
+var level := 1                     ## which species of its tribe it is, fixed at birth (ECO-025). The scene sets it.
+var hp_cap := Eco.HP_MAX    ## its species' cap. The scene sets it.
+## ECO-020 / 021. func(moss: Node2D, ahead: Vector2i) -> bool: there is a hero for it to fight,
+## `ahead` being the cell it is about to step onto (its own cell when it cannot move). Then it
+## stays where it is and hits once every Eco.MOSS_HIT_SECONDS instead of moving on.
+var fights := Callable()
 var start_delay := 0.0            ## seconds it waited before its first move (hatch or brood wait)
 
 # --- presentation state
@@ -95,10 +103,11 @@ func setup(g: RefCounted, r: RandomNumberGenerator, id: int, at: Vector2i, facin
 
 
 ## Released by a flower: appears after `appear_after` seconds, spread out by `fan_to` cells,
-## and waits `wait` seconds (from now) before its first move. Carries nothing.
+## and waits `wait` seconds (from now) before its first move. It carries `start_nutrient`,
+## its share of what the flower collected (ECO-009).
 func setup_brood(g: RefCounted, r: RandomNumberGenerator, id: int, at: Vector2i, facing: Vector2i,
-		wait: float, appear_after: float, fan_to: Vector2) -> void:
-	setup(g, r, id, at, facing, 0)
+		start_nutrient: int, wait: float, appear_after: float, fan_to: Vector2) -> void:
+	setup(g, r, id, at, facing, start_nutrient)
 	phase = Phase.WAIT
 	_dur = maxf(wait, 0.001)
 	start_delay = wait
@@ -130,6 +139,17 @@ func hold(at: Vector2) -> void:
 	_hold_at = at
 	_t = 0.0
 	_dur = 1.0
+
+
+## The predator holding it is gone before it finished (ECO-014): it sets off again from
+## where it was dragged to.
+func release() -> void:
+	if not held or not alive:
+		return
+	held = false
+	cell = Spec.cell_of(pos)
+	pos = Spec.center(cell)
+	_plan()
 
 
 ## A predator's jaws close on it (visual only).
@@ -222,12 +242,16 @@ func _finish_phase() -> bool:
 				var res := Rules.resolve_ecology(carried, cell, grid, rng)
 				carried = res.carried
 				if res.action == "absorb":
-					hp = mini(hp + Eco.HP_HEAL_ON_ABSORB, Eco.HP_MAX)
+					hp = mini(hp + Eco.HP_HEAL_ON_ABSORB, hp_cap)
 				if res.action != "none":
 					ecology_done.emit(self, res)
 			arrived.emit(self)
 			if not alive or phase == Phase.DIE:
 				return phase == Phase.DIE
+			_plan()
+		Phase.FIGHT:
+			_gulp = 1.0
+			struck.emit(self)
 			_plan()
 		_:
 			_plan()
@@ -238,6 +262,10 @@ func _finish_phase() -> bool:
 func _plan() -> void:
 	var res := Rules.next_step(cell, dir, grid.is_open, rng)
 	_t = 0.0
+	if fights.is_valid() and fights.call(self, res.pos if res.moved else cell):
+		phase = Phase.FIGHT
+		_dur = Eco.MOSS_HIT_SECONDS
+		return
 	if not res.moved:
 		phase = Phase.STUCK
 		_dur = Eco.STEP_SECONDS

@@ -2,11 +2,43 @@ extends Node2D
 ## Ecology test (tasks ECO-001, ECO-002): dig nutrient soil, mosses hatch, wander by rule,
 ## carry nutrient between soil blocks, weaken, bud, bloom and release a new brood.
 ## ECO-006: richer soil (10..16) hatches an ant unit that eats mosses, buds and flowers.
+## ECO-007: a mature ant unit settles and plants a nest; workers bring nutrient home, the
+## store raises a mother and more workers, and what the nest cannot hold seeps into the soil.
+## ECO-010: hungry workers eat from the store; what they eat passes into the soil.
+## ECO-014: soil richer than that (17 or more) hatches the tier-three creature (stage one:
+## no breeding). It lives in the soil along the tunnels, spreads what it carries into the
+## blocks it passes through, and takes ants one at a time from the wall. See burrower.gd.
+## ECO-016 (a trial of the second draft of DES-002, built so that the user can watch it): the
+## creature digs a den behind the wall it lives in, lays an egg there and feeds it until it
+## hatches; digging a block right beside a den opens it and breaks the egg. See den.gd and
+## the stage-two numbers in eco_spec.gd.
+## ECO-017 (the second trial): the creature no longer keeps to the wall near its den; `K`,
+## `--stay-by-den` or Eco.BURROWER_STAYS_BY_DEN give the first trial back.
+## ECO-018 (the third trial, the one that runs by default): dens are shared. A creature that
+## is ready to lay walks to the nearest empty den or digs one behind its block, lays what it
+## has to spare as an egg, and the egg hatches by itself. `J`, `--owned-dens` or
+## Eco.BURROWER_SHARED_DENS give the first two trials back.
+## ECO-019 (the fourth trial, on top of the third): when an egg hatches the young one breaks
+## out of the wall into the tunnel, sits stunned, walks a few cells and goes into a wall; while
+## it is out a hungry ant unit that meets it eats it. `H`, `--young-in-soil` or
+## Eco.BURROWER_YOUNG_COMES_OUT give the third trial back.
+## ECO-024 (a trial of the first draft of DES-004; both parts are switches and both are off by
+## default, and with them off a run is what it was before, line for line): digging power - a
+## dungeon starts with a sum, every block dug costs 1, at 0 nothing can be dug, and the end of
+## a wave of heroes pays some back by what is alive - upgrades are bought before that (ECO-027).
+## ECO-025 (the user's corrections): an upgrade is settled when a wave is over - the game
+## stands still on a settlement screen that shows each tribe's numbers now and after - and
+## what is born afterwards is another species (own numbers, placeholder name and tint); the
+## creatures already there do not change. `L`, `U`, --dig-power, --upgrades.
 ## See eco_spec.gd for the rules and numbers.
 ##
 ## Nutrient ledger, checked by the self-test every frame:
-##   soil + carried by crawlers and ants + collected by buds and flowers + floating pool
-##   + spent on reproduction = the amount the map started with.
+##   soil + carried by crawlers and ants (what a nest stores, its mother and the cost of
+##   its workers count as carried, and so does what an egg holds) + collected by buds and
+##   flowers + floating pool
+##   = the amount the map started with.
+## ECO-009: reproduction uses nothing up. Every newborn moss carries its share of what the
+## flower collected and the remainder returns to the soil, so nutrient only ever moves.
 ##
 ## Maps: by default a generated 40 x 24 map (eco_mapgen.gd, task MAP-001); `--map=small`
 ## loads the fixed 17 x 9 test map the earlier tasks used.
@@ -14,13 +46,68 @@ extends Node2D
 ## Mouse: left click a soil block next to a tunnel to dig it; right drag pans; wheel zooms.
 ## Keys:  WASD / arrows pan, Space demo digs, R reset, N new generated map, F fast-forward,
 ##        P pause, G numbers and cells, Z view size (64 / 48 / 83 px per cell / whole map),
-##        Esc quit.
+##        J whether dens are shared (the third trial, ECO-018) or every creature keeps its own,
+##        K with dens of their own: whether a creature stays by its den (ECO-016 / 017),
+##        H with shared dens: whether a young one comes out into the tunnel when its egg
+##        hatches, where ants can eat it (the fourth trial, ECO-019), or starts in the soil,
+##        1 .. 9, 0 and - send in the heroes of a wave of the second original game's first three
+##        dungeons, in order: 1-1 1-2 1-3 2-1 2-2 2-3 3-1 3-2 3-3 3-4 3-5 (ECO-023),
+##        M who fights whom when a hero is about (ECO-021): everything in reach, only what
+##        is in the way, or mosses taking no part,
+##        L digging power on / off (ECO-024; turning it on starts from the opening sum),
+##        U upgrades on / off; with them on, the upgrade screen comes up when a wave is
+##        over: there Q, E, C buy the next species for the mosses, the ants, the tier-three
+##        creatures, and Enter or Space settles the wave and goes on,
+##        Esc quit. For trying things out (they bring nutrient in from nowhere and raise the
+##        ledger's starting total by as much): T puts a tier-three creature holding 30 on the
+##        tunnel cell under the mouse, Y an ant unit holding 12.
 ## CLI (after `--`): --map=small|gen, --map-seed=<n>, --cam=<x>,<y> (cells), --view=<0..3>,
 ##        --demo, --grid, --small, --zoom, --seed=<n>, --selftest, --log,
+##        --heroes=<s>:<who>,... (heroes come in at those times: w1 .. w11 is a whole wave of
+##        the first original game's story, a plain number one hero of Eco.HERO_KINDS),
+##        --fight-mode=<0|1|2> (ECO-021, see Eco.HERO_FIGHT_MODE; --moss-ignores-heroes is 2),
+##        --dig-power[=<n>] (ECO-024: digging power on, starting with n; default
+##        Eco.DIG_POWER_START),
+##        --upgrades[=<when>:<tribe>,...] (ECO-024: upgrades on; each entry orders one level
+##        for `moss`, `ant` or `t3`, at <when> seconds or, written w<k>, when the k-th wave of
+##        the run is over. An order is bought at the first settlement at which it is due and
+##        the power is there; until then the stand-in players leave that much power alone.
+##        A run that is not played by hand - --quit-after, the self-test - does not stop at a
+##        settlement),
+##        --owned-dens (the first two den trials: every creature keeps a den of its own),
+##        --young-in-soil (the third den trial, ECO-018: a young one starts in the soil),
+##        --stay-by-den (with --owned-dens, the first trial, ECO-016: the keeper stays near its den),
 ##        --quit-after=<s> (run the demo for s seconds of simulation, print the ledger, quit),
 ##        --soil-stats (with --quit-after: also print how often soil changes look band),
 ##        --shots=<dir> (run the demo, save stills, quit; optional --shots-from=<s>,
 ##        --shots-step=<s>, --shots-count=<n>; default one per second for 30 s).
+## Measuring (none of these is a rule of the game; all are off by default):
+##        --trace=<s>        print where the nutrient is every s seconds of simulation, and a
+##                           [mark] line the first time each tier-three event happens,
+##        --exp-dig=<s>      experiment: after the demo's own digs, extend a tunnel by one
+##                           cell every s seconds, the way a player who keeps digging would,
+##        --exp-dig-rich=<s> experiment: after the demo's own digs, every s seconds dig the
+##                           richest soil block beside a tunnel that holds 10 or more, the
+##                           way a player who harvests the soil the mosses built up would,
+##        --exp-dig-any=<s>  experiment: after the demo's own digs, every s seconds dig one
+##                           block at random among those beside a tunnel holding 10 or more,
+##                           the way a player who digs whatever would hatch something bigger
+##                           than a moss would, without choosing,
+##        --exp-tend=<s>[,<n>[,<m>]]  experiment: after the demo's own digs, look at the map
+##                           every s seconds the way a player who looks after the food chain
+##                           would: while there are fewer than n ant units (default 3) for
+##                           every tier-three creature, counting the one the next rich block
+##                           would add, dig ant soil (10..16) if any is there - but, when m
+##                           is given, only while there are m crawling mosses for every ant
+##                           unit, counting the new one; with enough ant units, dig the
+##                           richest block holding 17 or more; otherwise dig nothing,
+##        --exp-no-ants      experiment (control group): soil that would hatch an ant unit
+##                           hatches nothing and its nutrient scatters,
+##        --exp-put=<kind>,<x>,<y>[,<s>]  put a creature on an open cell s seconds into the
+##                           demo (default 1): kind `t3` (holding 30) or `ant` (holding 12);
+##                           may be given several times,
+##        --warp=<n>         run n simulation steps per drawn frame (for long headless runs),
+##        --fast             start with fast-forward on (the F key).
 
 const Spec := preload("res://scripts/burrow/grid_spec.gd")
 const Eco := preload("res://scripts/eco/eco_spec.gd")
@@ -32,6 +119,10 @@ const FxScript := preload("res://scripts/eco/eco_fx.gd")
 const Moss := preload("res://scripts/eco/moss.gd")
 const Plant := preload("res://scripts/eco/plant.gd")
 const Ant := preload("res://scripts/eco/ant_unit.gd")
+const Nest := preload("res://scripts/eco/ant_nest.gd")
+const Burrower := preload("res://scripts/eco/burrower.gd")
+const Den := preload("res://scripts/eco/den.gd")
+const Hero := preload("res://scripts/eco/hero.gd")
 const SelfTest := preload("res://scripts/eco/eco_selftest.gd")
 const MapGen := preload("res://scripts/eco/eco_mapgen.gd")
 
@@ -50,9 +141,93 @@ var rng := RandomNumberGenerator.new()
 var mosses: Array[Node2D] = []      ## crawlers, including ones still dissolving after starving
 var plants: Array[Node2D] = []      ## buds and flowers, including ones still playing their end
 var ants: Array[Node2D] = []        ## ant units, including ones still dissolving after starving
-var repro_spent := 0                ## nutrient turned into new mosses
-var counts := {"born_dug": 0, "born_brood": 0, "buds": 0, "blooms": 0, "broods": 0, "starved": 0, "withered": 0,
-	"born_ant": 0, "eaten_moss": 0, "eaten_bud": 0, "eaten_flower": 0, "ant_lost": 0, "ant_starved": 0}
+var nests: Array[Node2D] = []       ## ant nests still standing
+var burrowers: Array[Node2D] = []   ## tier-three creatures (ECO-014), including ones still fading
+var dens: Array[Node2D] = []        ## their dens (ECO-016), kept or empty
+var heroes: Array[Node2D] = []      ## ECO-020: heroes in the map, including ones still fading
+var fight_mode := Eco.HERO_FIGHT_MODE ## ECO-021: 0 everything in reach (the draft), 1 only what is in the way, 2 mosses take no part; ECO-029: 3 the original's (hit what is in reach, go after what can hurt)
+var hero_orig := Eco.HERO_AS_ORIGINAL ## ECO-029: speed, damage, the shared map and half the nutrient as the original's code has them (`O`, --hero-rules=wiki|code)
+var _skill_layer: Node2D            ## ECO-032
+var _party_seen := {}               ## ECO-029: wave of this run -> the map its heroes share (cell -> true)
+var lord_cell := Vector2i(-1, -1)   ## ECO-030: the cell the overlord is on; (-1, -1) with none placed (`B`, --overlord=x,y)
+var lord_home := Vector2i(-1, -1)   ## ECO-030: where the player put him; a reset takes him back there
+var lord_carrier: Node2D = null     ## ECO-030: the hero carrying him off
+var lord_finder: Node2D = null      ## ECO-030: the hero that saw him first; only that one goes for him
+var lost := false                   ## ECO-030: a hero has carried the overlord out, this run is over
+var hero_skills := Eco.HERO_SKILLS_ON ## ECO-032: heroes on the original's rules have fighting spirit, MP and skills (`I`, --hero-skills=0|1); for heroes that come in from then on
+var torches: Array[Vector2i] = []   ## ECO-032: cells with a torch a hero planted
+var fires: Array = []               ## ECO-032: volcano fires burning: {cell, dir, steps, magic, owner, age, hits, spread, lit}
+var whirls: Array = []              ## ECO-032: tornado whirls on their way: {w (Rules.tornado_new), magic, owner, wait}
+var bolts: Array = []               ## ECO-032: wizards' bolts flying: {cell, dir, magic, owner, wait, fresh}
+var barrels: Array = []             ## ECO-032: barrels set down: {cell, owner, phys, magic}
+var skill_counts := {}              ## ECO-032: skill name -> times used in this run
+var _lord: Node2D                   ## his placeholder look
+var _lord_want := Vector2i(-1, -1)  ## --overlord=x,y: he is put there as soon as that cell is open and no hero is in
+var _lose_panel: ColorRect
+var hero_brought := 0               ## nutrient fallen heroes left in the soil; it came from outside the map
+var hero_damage := {}               ## what hurt the heroes: source -> points
+# ECO-024: digging power and upgrades (a trial; see eco_spec.gd). Both are off by default.
+var dig_power_on := Eco.DIG_POWER_ON:
+	set(v):
+		dig_power_on = v
+		_refresh_view_label()
+var dig_power_start := Eco.DIG_POWER_START
+var dig_power := Eco.DIG_POWER_START   ## what is left
+var upgrades_on := Eco.UPGRADES_ON:
+	set(v):
+		upgrades_on = v
+		_refresh_view_label()
+var settling := 0                   ## ECO-025: the wave whose settlement is open (upgrades can be bought), or 0. While it is up on screen the simulation stands still.
+var _settle_info := {}              ## the settlement in hand: wave, by (army by tribe), army, start (army when the wave began), bonus (the army part), seconds (the wave took), time (the time part), left (digging power when the wave ended), spent (on upgrades out of it), kept (what was left after them), next (kept "x 1.2" + bonus + time, once settled; -1 before)
+var _army_start := 0                ## ECO-026: the army when the wave now running began
+var _wave_began := 0.0              ## ECO-028: sim_time when the wave now running began (the start of the run, or the last settlement)
+var _settle_panel: ColorRect
+var _settle_label: Label
+var tribe_level := {"moss": 1, "ant": 1, "t3": 1}
+const DIG_STATS := {"dug": 0, "refused": 0, "earned": 0, "waves_over": 0, "upgrades": 0, "spent_on_upgrades": 0, "born_moss": 0, "born_ant": 0, "born_t3": 0}
+var dig_stats := DIG_STATS.duplicate() ## kept apart from `counts`, whose printout must not change while the switches are off; born_* = creatures born above level one
+var upgrade_log: Array = []         ## [seconds, tribe, new level, power left]
+var _waves := {}                    ## wave number of this run -> heroes of it still to come in or in the map
+var _wave_seq := 0
+var _upgrade_plan: Array = []       ## --upgrades: [when, tribe]; when < 0 is minus the wave whose end it waits for
+var _upgrade_pending: Array = []    ## the entries of the plan whose moment has not come yet
+var _upgrade_due: Array[String] = [] ## tribes ordered and not bought yet, in order
+var _demo_hold := 0.0               ## seconds the demo's digs have been put off for want of digging power
+var breeding := Eco.BURROWER_BREEDS ## false: no dens and no eggs (stage one)
+## true: a creature with a den stays near it (the first trial, ECO-016); false: it roams and
+## only walks home to lay or to feed its egg (the second, ECO-017).
+var stay_by_den := Eco.BURROWER_STAYS_BY_DEN:
+	set(v):
+		stay_by_den = v
+		for b in burrowers:
+			b.stays_by_den = v
+		_refresh_view_label()
+## true: dens are shared and eggs hatch by themselves (the third trial, ECO-018); false: every
+## creature keeps a den of its own and feeds its egg (the first two).
+var shared_dens := Eco.BURROWER_SHARED_DENS:
+	set(v):
+		if v == shared_dens:
+			return
+		shared_dens = v
+		_convert_dens()
+		for b in burrowers:
+			b.shared_dens = v
+		_refresh_view_label()
+var _marked := {}                   ## --trace: the firsts already printed
+## true: a young one comes out of the wall when its egg hatches and ants can eat it there (the
+## fourth trial, ECO-019); false: it starts in the soil at the den's door (the third).
+var young_out := Eco.BURROWER_YOUNG_COMES_OUT:
+	set(v):
+		young_out = v
+		_refresh_view_label()
+var ants_eat_young := Eco.ANT_EATS_YOUNG   ## measuring only: false = the ants leave a young one alone
+var counts :={"born_dug": 0, "born_brood": 0, "buds": 0, "blooms": 0, "broods": 0, "starved": 0, "withered": 0,
+	"born_ant": 0, "eaten_moss": 0, "eaten_bud": 0, "eaten_flower": 0, "ant_lost": 0, "ant_starved": 0,
+	"nests": 0, "nest_died": 0, "joined": 0, "born_worker": 0, "mothers": 0, "mother_died": 0, "hauled": 0, "seeped": 0, "fed": 0, "gathered": 0, "refilled": 0, "spilled": 0,
+	"born_burrower": 0, "burrower_died": 0, "burrower_bites": 0, "ant_eaten": 0, "spread": 0, "dug_out": 0,
+	"den_dug": 0, "den_taken": 0, "den_left": 0, "den_breached": 0, "egg_laid": 0, "egg_fed": 0, "egg_hatched": 0, "egg_broken": 0, "egg_lost": 0,
+	"young_out": 0, "young_safe": 0, "eaten_young": 0,
+	"hero_in": 0, "hero_fell": 0, "hero_left": 0, "slain_moss": 0, "slain_ant_units": 0, "slain_ants": 0, "slain_t3": 0, "t3_strikes": 0}
 var sim_time := 0.0
 var initial_total := 0
 var show_grid := false
@@ -72,11 +247,16 @@ var fx: Node2D
 var _world: Node2D
 var _units: Node2D
 var _plants: Node2D
+var _nests: Node2D
+var _dens: Node2D                  ## dens: drawn on the soil, under everything that moves
+var _deep: Node2D                  ## tier-three creatures: drawn over the units, so a head out of the wall shows
+var _heroes: Node2D                ## heroes: over all of them
 var _debug: Node2D
 var _camera: Camera2D
 var _stats: Label
 var _notice: Label
 var _view_label: Label
+var _title: Label                  ## the top line: the scene's title, or digging power and levels while ECO-024's trial is on
 var _notice_t := 0.0
 var _demo_i := 0
 var _demo_steps: Array = []        ## [seconds, cell]
@@ -92,6 +272,26 @@ var _selftest := false
 var _log := false
 var _quit_after := -1.0
 var _stats_on := false
+var _trace := 0.0
+var _trace_next := 0.0
+var exp_dig := 0.0                  ## measuring only, see the CLI notes
+var exp_no_ants := false
+var exp_dig_rich := 0.0
+var exp_dig_any := 0.0
+var exp_tend := 0.0
+var exp_tend_ratio := 3
+var exp_tend_moss := 0
+const EXP_SEEN := {"turns": 0, "want_ant": 0, "wait_moss": 0, "no_ant_soil": 0, "want_t3": 0, "no_rich_soil": 0, "dug_ant": 0, "dug_t3": 0}
+var exp_seen := EXP_SEEN.duplicate() ## what the experiments' player found and did (ECO-015)
+var _exp_next := {}                 ## experiment -> when its next turn is due
+var _warp := 1
+var _exp_rng := RandomNumberGenerator.new()
+var _exp_put: Array = []            ## [seconds, kind, cell]
+var _exp_put_i := 0
+var _hero_plan: Array = []          ## [seconds, who]: --heroes; who is a hero's number, or minus a wave's number
+var _hero_queue: Array = []         ## [seconds, kind]: heroes of a wave still to come in
+var _hero_i := 0
+var _next_hero := 1
 var _st := {}                       ## --soil-stats counters
 
 
@@ -101,6 +301,10 @@ func _ready() -> void:
 			show_grid = true
 		elif a.begins_with("--map="):
 			map_kind = a.trim_prefix("--map=")
+		elif a.begins_with("--exp-put="):
+			var f := a.trim_prefix("--exp-put=").split(",")
+			if f.size() >= 3:
+				_exp_put.append([float(f[3]) if f.size() > 3 else 1.0, f[0], Vector2i(int(f[1]), int(f[2]))])
 		elif a.begins_with("--map-seed="):
 			map_seed = int(a.trim_prefix("--map-seed="))
 		elif a.begins_with("--view="):
@@ -123,6 +327,63 @@ func _ready() -> void:
 			demo_on = true
 		elif a == "--selftest":
 			_selftest = true
+		elif a.begins_with("--trace="):
+			_trace = float(a.trim_prefix("--trace="))
+		elif a.begins_with("--exp-dig-rich="):
+			exp_dig_rich = float(a.trim_prefix("--exp-dig-rich="))
+		elif a.begins_with("--exp-dig-any="):
+			exp_dig_any = float(a.trim_prefix("--exp-dig-any="))
+		elif a.begins_with("--exp-tend="):
+			var f := a.trim_prefix("--exp-tend=").split(",")
+			exp_tend = float(f[0])
+			if f.size() > 1:
+				exp_tend_ratio = maxi(1, int(f[1]))
+			if f.size() > 2:
+				exp_tend_moss = maxi(0, int(f[2]))
+		elif a == "--exp-no-ants":
+			exp_no_ants = true
+		elif a == "--stay-by-den":
+			stay_by_den = true
+		elif a == "--owned-dens":
+			shared_dens = false
+		elif a == "--young-in-soil":
+			young_out = false
+		elif a.begins_with("--heroes="):
+			for part in a.trim_prefix("--heroes=").split(","):
+				var tk := part.split(":")
+				var who := 0
+				if tk.size() > 1:
+					who = -int(tk[1].trim_prefix("w")) if tk[1].begins_with("w") else int(tk[1])
+				_hero_plan.append([float(tk[0]), who])
+		elif a == "--moss-ignores-heroes":
+			fight_mode = 2
+		elif a.begins_with("--fight-mode="):
+			fight_mode = clampi(int(a.trim_prefix("--fight-mode=")), 0, 3)
+		elif a.begins_with("--overlord="):
+			var xy := a.trim_prefix("--overlord=").split(",")
+			if xy.size() == 2:
+				_lord_want = Vector2i(int(xy[0]), int(xy[1]))
+		elif a.begins_with("--hero-rules="):
+			hero_orig = a.trim_prefix("--hero-rules=") != "wiki"
+		elif a.begins_with("--hero-skills="):
+			hero_skills = a.trim_prefix("--hero-skills=") != "0"
+		elif a == "--dig-power" or a.begins_with("--dig-power="):
+			dig_power_on = true
+			if a.contains("="):
+				dig_power_start = maxi(0, int(a.trim_prefix("--dig-power=")))
+		elif a == "--upgrades" or a.begins_with("--upgrades="):
+			upgrades_on = true
+			if a.contains("="):
+				for part in a.trim_prefix("--upgrades=").split(","):
+					var tk := part.split(":")
+					if tk.size() == 2 and Eco.TRIBES.has(tk[1]):
+						_upgrade_plan.append([-float(tk[0].trim_prefix("w")) if tk[0].begins_with("w") else float(tk[0]), tk[1]])
+		elif a == "--fast":
+			fast = true
+		elif a.begins_with("--warp="):
+			_warp = maxi(1, int(a.trim_prefix("--warp=")))
+		elif a.begins_with("--exp-dig="):
+			exp_dig = float(a.trim_prefix("--exp-dig="))
 		elif a.begins_with("--seed="):
 			seed_value = int(a.trim_prefix("--seed="))
 		elif a.begins_with("--shots-step="):
@@ -166,6 +427,11 @@ func load_map(kind: String, seed := Eco.GEN_SEED) -> void:
 	mosses.clear()
 	plants.clear()
 	ants.clear()
+	nests.clear()
+	burrowers.clear()
+	dens.clear()
+	heroes.clear()
+	hero_brought = 0
 	grid = Grid.new()
 	map_info = {}
 	if kind == "small":
@@ -196,12 +462,31 @@ func load_map(kind: String, seed := Eco.GEN_SEED) -> void:
 	soil.set_script(SoilScript)
 	_world.add_child(soil)
 	soil.setup(grid)
+	_dens = Node2D.new()
+	_world.add_child(_dens)
 	# Buds and flowers stand behind crawlers, so a crawler passing through stays visible.
+	_nests = Node2D.new()
+	_world.add_child(_nests)
 	_plants = Node2D.new()
 	_world.add_child(_plants)
 	_units = Node2D.new()
 	_units.y_sort_enabled = true
 	_world.add_child(_units)
+	_deep = Node2D.new()
+	_world.add_child(_deep)
+	_lord = Node2D.new()                # ECO-030: the overlord stands behind the heroes
+	_lord.z_index = 2
+	_lord.visible = false
+	_lord.draw.connect(_draw_lord)
+	_world.add_child(_lord)
+	lord_cell = Vector2i(-1, -1)
+	lord_home = Vector2i(-1, -1)
+	_heroes = Node2D.new()
+	_world.add_child(_heroes)
+	_skill_layer = Node2D.new()         # ECO-032: torches, fires, whirls, bolts, barrels (placeholders)
+	_skill_layer.z_index = 4
+	_skill_layer.draw.connect(_draw_skills)
+	_world.add_child(_skill_layer)
 	fx = Node2D.new()
 	fx.set_script(FxScript)
 	fx.z_index = 20
@@ -311,12 +596,48 @@ func do_reset() -> void:
 	for a in ants:
 		a.queue_free()
 	ants.clear()
-	repro_spent = 0
+	for n in nests:
+		n.queue_free()
+	nests.clear()
+	for b in burrowers:
+		b.queue_free()
+	burrowers.clear()
+	for d in dens:
+		d.queue_free()
+	dens.clear()
+	for h in heroes:
+		h.queue_free()
+	heroes.clear()
+	_clear_skill_things()
+	skill_counts.clear()
+	initial_total -= hero_brought     # the soil goes back to what it held; so does the total
+	hero_brought = 0
+	hero_damage.clear()
+	_hero_i = 0
+	_hero_queue.clear()
+	_next_hero = 1
+	_reset_dig_power()
+	_exp_put_i = 0
 	for k: String in counts:
 		counts[k] = 0
 	grid.reset()
+	lord_carrier = null
+	lord_finder = null
+	lost = false
+	if _lose_panel != null:
+		_lose_panel.visible = false
+	lord_cell = lord_home               # ECO-030: back where the player put him
+	if lord_cell.x >= 0 and not grid.is_open(lord_cell):
+		lord_cell = Vector2i(-1, -1)      # the soil is back over where he stood
+		lord_home = lord_cell
+	_lord_sync()
 	rng.seed = seed_value
 	sim_time = 0.0
+	_trace_next = 0.0
+	_marked.clear()
+	_exp_next.clear()
+	exp_seen = EXP_SEEN.duplicate()
+	_exp_rng.seed = 4711
 	_demo_i = 0
 	demo_on = false
 	_next_uid = 1
@@ -332,11 +653,29 @@ func start_demo() -> void:
 ## Dig a soil block. Returns true if it was dug. `quiet`: no notice (demo digs).
 func do_dig(c: Vector2i, quiet := false) -> bool:
 	if not grid.can_dig(c):
-		if not quiet and grid.in_bounds(c) and grid.kind(c) == Spec.SOIL:
+		if not quiet and grid.is_den(c):
+			_say("这是三级魔物的窝，不能直接挖；挖掉紧挨着它的土，窝就会被挖开")
+		elif not quiet and grid.in_bounds(c) and grid.kind(c) == Spec.SOIL:
 			_say("只能挖与通道相邻的土块")
 		return false
+	if dig_power_on:
+		# ECO-024: every block costs digging power, and without it nothing is dug
+		if dig_power < Eco.DIG_COST:
+			dig_stats.refused += 1
+			if not quiet:
+				_say("挖掘力用完了：要等一波勇者打完，按当时活着的魔物补")
+			return false
+		dig_power -= Eco.DIG_COST
+		dig_stats.dug += 1
 	var had: int = grid.dig_out(c)
 	var at := Spec.center(c) * Spec.CELL_PX
+	for b in burrowers:
+		if b.alive and b.in_soil and b.cell == c:
+			# ECO-014: the block it was in is gone; it is left sitting in the open
+			b.expose()
+			counts.dug_out += 1
+			if not quiet:
+				_say("挖到了土里的三级魔物：它被挖出来，愣在原地")
 	map.flash_cell(c)
 	fx.chips(at, C_SOIL_CHIP)
 	var leftover := had
@@ -346,18 +685,31 @@ func do_dig(c: Vector2i, quiet := false) -> bool:
 		_spawn(c, take)
 		if not quiet:
 			_say("养分 %d 的土块：苔出生，带走 %d 点%s" % [had, take, "，其余散到周围" if leftover > 0 else ""])
-	elif had >= Eco.PREDATOR_SOIL_MIN and had <= Eco.PREDATOR_SOIL_MAX:
+	elif had >= Eco.PREDATOR_SOIL_MIN and had <= Eco.PREDATOR_SOIL_MAX and not exp_no_ants:
 		# as in the original game, the newborn takes everything the block held
 		var take := mini(had, Eco.ANT_NUTRIENT_CAPACITY)
 		leftover = had - take
 		_spawn_ant(c, take)
 		if not quiet:
 			_say("养分 %d 的土块：蚂蚁出生，带走全部养分" % had)
+	elif had > Eco.PREDATOR_SOIL_MAX:
+		# ECO-014: the tier-three creature takes everything the block held
+		leftover = 0
+		_spawn_burrower(c, had)
+		if not quiet:
+			_say("养分 %d 的土块：三级魔物出生，带走全部养分" % had)
 	elif had > 0 and not quiet:
-		_say("养分 %d 的土块：17 以上什么也不出生，养分散到周围" % had)
+		_say("养分 %d 的土块：什么也不出生，养分散到周围" % had)
 	if leftover > 0:
 		# Nothing flies: the soil around simply grows a little greener as the amounts land.
 		Rules.scatter(c, leftover, grid, "dig-leftover(%d,%d)" % [c.x, c.y])
+	# ECO-016: a den this dig has brought a tunnel up against is open now, and its egg broken.
+	# The block that was dug has been settled above by what it held itself, as always.
+	for d in dens.duplicate():
+		if Rules.den_breached(d.cell, grid):
+			_breach_den(d, quiet)
+	for n in nests:
+		n.refresh_paths()
 	return true
 
 
@@ -380,6 +732,9 @@ func _wire_moss(s: Node2D) -> void:
 	s.ecology_done.connect(_on_ecology)
 	s.arrived.connect(_on_arrived)
 	s.gone.connect(_on_moss_gone)
+	s.fights = _moss_fights
+	s.struck.connect(_on_moss_struck)
+	_born(s, "moss")
 	mosses.append(s)
 
 
@@ -395,27 +750,504 @@ func _spawn(c: Vector2i, nutrient: int) -> void:
 	fx.ring(Spec.center(c) * Spec.CELL_PX, Color("bdec7c"), 8.0, 30.0, 0.4)
 
 
+## ECO-014: the tier-three creature hatches in the cell that was just dug. ECO-016: or out of
+## an egg (`from_egg`), and then it starts inside soil block `c`, where its parent stands.
+func _spawn_burrower(c: Vector2i, nutrient: int, from_egg := false, out := false) -> Node2D:
+	var b := Node2D.new()
+	b.set_script(Burrower)
+	_deep.add_child(b)
+	b.sense = _burrower_sense
+	b.prey_at = ant_unit_at
+	b.den_site = _burrower_den_site
+	b.may_lay = _burrower_may_lay
+	b.den_plan = _burrower_den_plan
+	b.foe = _burrower_foe
+	b.foe_near = _burrower_foe_near
+	b.stays_by_den = stay_by_den
+	b.shared_dens = shared_dens
+	b.setup(grid, rng, _next_uid, c, nutrient)
+	_next_uid += 1
+	_born(b, "t3")
+	b.moved.connect(_on_burrower_moved)
+	b.bit.connect(_on_burrower_bit)
+	b.broke_soil.connect(_on_burrower_broke_soil)
+	b.died.connect(_on_burrower_died)
+	b.gone.connect(_on_burrower_gone)
+	b.home.connect(_on_burrower_home)
+	b.dug_den.connect(_on_burrower_dug_den)
+	b.laid.connect(_on_burrower_laid)
+	b.left_den.connect(_on_burrower_left_den)
+	b.taken.connect(_on_burrower_taken)
+	b.settled.connect(_on_burrower_settled)
+	b.struck.connect(_on_burrower_struck)
+	burrowers.append(b)
+	if from_egg:
+		if out:
+			b.young = true                    # ECO-019: it stays where setup put it, stunned in the open cell `c`
+		else:
+			b.enter_soil(c)
+		return b
+	counts.born_burrower += 1
+	fx.ring(Spec.center(c) * Spec.CELL_PX, Color("7b6394"), 8.0, 34.0, 0.5)
+	_mark("t3", "the first tier-three creature is dug out at %s holding %d" % [c, nutrient])
+	if _log:
+		print("[eco] t=%.2f a tier-three creature hatches at %s holding %d" % [sim_time, c, nutrient])
+	return b
+
+
+## Measuring only (--trace): one line the first time `key` happens.
+func _mark(key: String, what: String) -> void:
+	if _trace > 0.0 and not _marked.has(key):
+		_marked[key] = true
+		print("[mark] t=%4.0f  %s" % [sim_time, what])
+
+
+## Which way a creature in the soil should put its head out: towards the tunnel cell beside
+## it that has a living ant unit within Eco.BURROWER_SIGHT tunnel steps. ZERO for none.
+func _burrower_sense(b: Node2D) -> Vector2i:
+	for d: Vector2i in Rules.burrower_windows(b.cell, grid):
+		var near: Dictionary = Rules.cells_within(b.cell + d, Eco.BURROWER_SIGHT, grid)
+		for a in ants:
+			if a.alive and near.has(a.cell):
+				return d
+	return Vector2i.ZERO
+
+
+## A living ant unit standing on `c`, or null.
+func ant_unit_at(c: Vector2i) -> Node2D:
+	for a in ants:
+		if a.alive and a.cell == c:
+			return a
+	return null
+
+
+## It left soil block `from`: 1 point of what it carries stays there. ECO-018: not while it
+## is ready to lay, for then it is taking what it has to spare to a den.
+func _on_burrower_moved(b: Node2D, from: Vector2i) -> void:
+	if shared_dens and breeding and Rules.burrower_ready(b.fed, b.hp, b.carried):
+		return
+	if Rules.burrower_drops(b.carried, grid.room(from)):
+		grid.add_nutrient(from, 1)
+		b.carried -= 1
+		counts.spread += 1
+
+
+## Its jaws close on an ant unit: one ant is taken, with its share of what the unit held.
+func _on_burrower_bit(b: Node2D, a: Node2D) -> void:
+	var got: int = a.take_member()
+	b.carried += got
+	b.fed = true
+	b.hp = mini(b.hp + Eco.BURROWER_BITE_HEAL, b.hp_cap)
+	counts.burrower_bites += 1
+	if not a.alive:
+		counts.ant_eaten += 1
+	fx.ring(Spec.center(b.cell + b.face) * Spec.CELL_PX, Color("ffd76a"), 6.0, 26.0, 0.35)
+	if _log:
+		print("[eco] t=%.2f creature %d in %s takes an ant of unit %d at %s (+%d nutrient): hp %d, carries %d; the unit has %d left" % [sim_time, b.uid, b.cell, a.uid, a.cell, got, b.hp, b.carried, a.members])
+
+
+func _on_burrower_broke_soil(_b: Node2D, at: Vector2) -> void:
+	if _warp == 1:
+		fx.chips(at, C_SOIL_CHIP, 5)
+
+
+func _on_burrower_died(b: Node2D, had: int) -> void:
+	if b.den != null:
+		_release_den(b.den, "its keeper starved")
+	if b.slain:
+		Rules.death_scatter_all(b.cell, had, grid, "creature-slain(%d at %d,%d)" % [b.uid, b.cell.x, b.cell.y])
+		fx.ring(b.position, Color("ffd76a"), 6.0, 34.0, 0.5)
+		counts.slain_t3 += 1
+		if _log:
+			print("[eco] t=%.2f creature %d is slain by a hero at %s after %.0f s, %d strikes: %d back to the soil" % [sim_time, b.uid, b.cell, b.age, b.strikes, had])
+		return
+	# like the stand-in before it: pass after pass of the death rule, so that a creature
+	# still holding a lot does not send most of it to the floating pool
+	Rules.death_scatter_all(b.cell, had, grid, "creature-starved(%d at %d,%d)" % [b.uid, b.cell.x, b.cell.y])
+	fx.ring(b.position, Color("ffd76a"), 6.0, 34.0, 0.5)
+	counts.burrower_died += 1
+	if _log:
+		print("[eco] t=%.2f creature %d starves at %s after %.0f s, %d moves, %d ants taken: %d back to the soil" % [sim_time, b.uid, b.cell, b.age, b.total_moves, b.bites, had])
+
+
+func _on_burrower_gone(b: Node2D) -> void:
+	burrowers.erase(b)
+	b.queue_free()
+
+
+# ------------------------------------------------------------------ dens and eggs (ECO-016)
+
+func den_cells() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for d in dens:
+		out.append(d.cell)
+	return out
+
+
+func den_at(c: Vector2i) -> Node2D:
+	for d in dens:
+		if d.cell == c:
+			return d
+	return null
+
+
+func dens_kept() -> int:
+	var n := 0
+	for d in dens:
+		n += 1 if d.keeper != null else 0
+	return n
+
+
+func eggs() -> int:
+	var n := 0
+	for d in dens:
+		n += 1 if d.has_egg else 0
+	return n
+
+
+## A creature with nothing to spare and no den asks what it can do from the block it is in.
+## An empty den right beside it: it is its keeper from now on (returns {}). Otherwise a
+## block beside it where it can dig one ({"dig": cell}), or nothing ({}).
+func _burrower_den_site(b: Node2D) -> Dictionary:
+	if not breeding:
+		return {}
+	for d: Vector2i in Eco.N4:
+		var den := den_at(b.cell + d)
+		if den != null and den.keeper == null:
+			den.keeper = b
+			b.den = den
+			counts.den_taken += 1
+			if _log:
+				print("[eco] t=%.2f creature %d in %s takes the empty den at %s" % [sim_time, b.uid, b.cell, den.cell])
+			return {}
+	var site := Rules.den_site(b.cell, grid, den_cells())
+	return {"dig": site} if site.x >= 0 else {}
+
+
+## ECO-018: a creature that is ready to lay asks what to do from the block it is in, with
+## dens shared (see Rules.den_plan).
+func _burrower_den_plan(b: Node2D) -> Dictionary:
+	if not breeding:
+		return {}
+	var empty: Array[Vector2i] = []
+	for d in dens:
+		if not d.has_egg:
+			empty.append(d.cell)
+	var others: Array[Vector2i] = []
+	for o in burrowers:
+		if o != b and o.alive:
+			others.append(o.cell)
+	return Rules.den_plan(b.cell, b.dir, grid, den_cells(), empty, others)
+
+
+## It has dug for long enough: the block becomes its den (ECO-018: a den, nobody's), if the
+## ground still allows it. What the block held moves into the soil around, as dig leftovers do.
+func _on_burrower_dug_den(b: Node2D, at: Vector2i) -> void:
+	if not breeding or not b.alive or not b.in_soil or b.den != null or absi(at.x - b.cell.x) + absi(at.y - b.cell.y) != 1:
+		return
+	if not Rules.den_block(at, grid) or not Rules.den_far_enough(at, den_cells()):
+		return
+	var had: int = grid.make_den(at)
+	Rules.scatter(at, had, grid, "den-dug(%d,%d)" % [at.x, at.y])
+	var den := Node2D.new()
+	den.set_script(Den)
+	_dens.add_child(den)
+	den.setup(_next_uid, at, b.cell - at)
+	_next_uid += 1
+	if not shared_dens:
+		den.keeper = b
+		b.den = den
+	dens.append(den)
+	counts.den_dug += 1
+	_mark("den", "the first den is dug at %s by creature %d" % [at, b.uid])
+	if _warp == 1:
+		fx.chips(den.position, C_SOIL_CHIP, 9)
+	if _log:
+		print("[eco] t=%.2f creature %d in %s digs a den at %s (the block held %d, moved into the soil around)" % [sim_time, b.uid, b.cell, at, had])
+
+
+## Nothing but other creatures can still keep it from laying: none may be near its den.
+func _burrower_may_lay(b: Node2D) -> bool:
+	if not breeding or b.den == null:
+		return false
+	var others: Array[Vector2i] = []
+	for o in burrowers:
+		if o != b and o.alive:
+			others.append(o.cell)
+	return not Rules.den_crowded(b.den.cell, others)
+
+
+func _on_burrower_laid(b: Node2D) -> void:
+	if shared_dens:
+		_lay_shared(b)
+		return
+	var den: Node2D = b.den
+	if den == null or den.has_egg:
+		return
+	den.lay()
+	b.hp = maxi(b.hp - Eco.BURROWER_LAY_HP, 1)
+	counts.egg_laid += 1
+	_mark("egg", "the first egg is laid in the den at %s by creature %d" % [den.cell, b.uid])
+	if _log:
+		print("[eco] t=%.2f creature %d lays an egg in its den at %s: hp %d" % [sim_time, b.uid, den.cell, b.hp])
+
+
+## ECO-018: it has finished laying at the door of the shared den at `b.lay_at`. The egg takes
+## what it carries above what it keeps (up to Eco.BURROWER_EGG_FULL) and will hatch by itself.
+## Nothing happens when another creature laid there first, or the den is gone.
+func _lay_shared(b: Node2D) -> void:
+	var den := den_at(b.lay_at)
+	if not breeding or den == null or den.has_egg or not b.alive or not b.in_soil or absi(den.cell.x - b.cell.x) + absi(den.cell.y - b.cell.y) != 1:
+		return
+	var give := Rules.egg_takes(b.carried)
+	if give <= 0:
+		return
+	b.carried -= give
+	den.lay()
+	den.feed(give)
+	den.hatch_left = Eco.BURROWER_HATCH_SECONDS
+	b.hp = maxi(b.hp - Eco.BURROWER_LAY_HP, 1)
+	b.fed = false
+	counts.egg_laid += 1
+	counts.egg_fed += give
+	_mark("egg", "the first egg is laid in the den at %s by creature %d, holding %d" % [den.cell, b.uid, give])
+	if _log:
+		print("[eco] t=%.2f creature %d lays an egg holding %d in the den at %s: hp %d, carries %d" % [sim_time, b.uid, give, den.cell, b.hp, b.carried])
+
+
+## ECO-018: the egg in a shared den has had its time. The young one starts in the soil at the
+## den's door, holding what the egg held.
+func _hatch_shared(den: Node2D) -> void:
+	var doors := Rules.den_doors(den.cell, grid)
+	if doors.is_empty():
+		return                            # no block to start in; it waits (a den always has one while it stands)
+	var at: Vector2i = den.cell + den.door if doors.has(den.cell + den.door) else doors[0]
+	# ECO-019: out through a door that has a tunnel cell right beside it, if there is one
+	var way_out: Dictionary = Rules.den_exit(den.cell, den.cell + den.door, grid) if young_out else {}
+	var had: int = den.clear_egg()
+	counts.egg_hatched += 1
+	var young: Node2D
+	if way_out.is_empty():
+		young = _spawn_burrower(at, had, true)
+	else:
+		at = way_out.out
+		young = _spawn_burrower(at, had, true, true)
+		counts.young_out += 1
+		_on_burrower_broke_soil(young, (Spec.center(way_out.door) + Vector2(way_out.out - way_out.door) * 0.5) * Spec.CELL_PX)
+	fx.ring(den.position, Color("ece3cf"), 8.0, 38.0, 0.5)
+	if _warp == 1:
+		fx.chips(den.position, Color("ece3cf"), 8)
+	_mark("hatch", "the first egg hatches in the den at %s: creature %d, holding %d" % [den.cell, young.uid, had])
+	if _log:
+		print("[eco] t=%.2f the egg in the den at %s hatches by itself: creature %d, holding %d, starts in %s%s" % [sim_time, den.cell, young.uid, had, at, " (out in the tunnel)" if young.young else ""])
+
+
+## The switch between shared dens and dens of their own was thrown while dens stand. Going
+## shared, every den loses its keeper and an egg in it hatches by itself from now on. Going
+## back, an egg has no keeper to feed it and does not live: what it held returns to the soil.
+func _convert_dens() -> void:
+	for den in dens:
+		if shared_dens:
+			if den.keeper != null:
+				den.keeper.den = null
+				den.keeper = null
+			if den.has_egg:
+				den.hatch_left = Eco.BURROWER_HATCH_SECONDS
+		elif den.has_egg:
+			var had: int = den.clear_egg()
+			counts.egg_lost += 1
+			Rules.scatter(den.cell, had, grid, "egg-lost(%d,%d)" % [den.cell.x, den.cell.y])
+		den.queue_redraw()
+
+
+## It stands at the door of its den: what it has to spare goes into the egg, and a full egg
+## hatches. The young one starts in the block its parent stands in.
+func _on_burrower_home(b: Node2D) -> void:
+	var den: Node2D = b.den
+	if den == null or not den.has_egg:
+		return
+	var give := Rules.egg_feed(b.carried, den.egg)
+	if give > 0:
+		b.carried -= give
+		den.feed(give)
+		counts.egg_fed += give
+		if _log:
+			print("[eco] t=%.2f creature %d feeds its egg %d: the egg holds %d of %d" % [sim_time, b.uid, give, den.egg, Eco.BURROWER_EGG_FULL])
+	if den.egg >= Eco.BURROWER_EGG_FULL:
+		var had: int = den.clear_egg()
+		counts.egg_hatched += 1
+		var young := _spawn_burrower(b.cell, had, true)
+		fx.ring(den.position, Color("ece3cf"), 8.0, 38.0, 0.5)
+		if _warp == 1:
+			fx.chips(den.position, Color("ece3cf"), 8)
+		_mark("hatch", "the first egg hatches in the den at %s: creature %d, holding %d" % [den.cell, young.uid, had])
+		if _log:
+			print("[eco] t=%.2f the egg in the den at %s hatches: creature %d, holding %d, starts in %s" % [sim_time, den.cell, young.uid, had, b.cell])
+
+
+func _on_burrower_left_den(b: Node2D, why: String) -> void:
+	if b.den != null:
+		_release_den(b.den, why)
+
+
+## ECO-019: ants have eaten a young one out in the tunnel. What it held is theirs (the ant
+## unit's own report settles it and counts the meal); nothing returns to the soil from here.
+func _on_burrower_taken(b: Node2D) -> void:
+	fx.ring(b.position, Color("e0a35c"), 6.0, 30.0, 0.4)
+	_mark("eaten", "the first young creature is eaten by ants at %s" % b.cell)
+	if _log:
+		print("[eco] t=%.2f the young creature %d is eaten by ants at %s, %.1f s after it hatched" % [sim_time, b.uid, b.cell, b.age])
+
+
+## ECO-019: a young one has made it into the soil.
+func _on_burrower_settled(b: Node2D) -> void:
+	counts.young_safe += 1
+	if _log:
+		print("[eco] t=%.2f the young creature %d goes into the soil at %s, %.1f s after it hatched" % [sim_time, b.uid, b.cell, b.age])
+
+
+## ECO-019: a young tier-three creature out in the tunnel that an ant unit standing on `c`
+## can catch (close enough to the cell centre, as for a moss), or null.
+func _young_at(c: Vector2i) -> Node2D:
+	if not ants_eat_young:
+		return null
+	var centre := Spec.center(c)
+	for b in burrowers:
+		if b.catchable() and b.pos.distance_to(centre) < Eco.ANT_REACH:
+			return b
+	return null
+
+
+## The keeper is gone (too weak, cut off, or dead): the den stays, empty, and an egg in it
+## does not live. What the egg held returns to the soil around the den.
+func _release_den(den: Node2D, why: String) -> void:
+	var b: Node2D = den.keeper
+	den.keeper = null
+	if b != null:
+		b.den = null
+	counts.den_left += 1
+	var had := -1
+	if den.has_egg:
+		had = den.clear_egg()
+		counts.egg_lost += 1
+		Rules.scatter(den.cell, had, grid, "egg-lost(%d,%d)" % [den.cell.x, den.cell.y])
+	if _log:
+		print("[eco] t=%.2f the den at %s loses its keeper%s (%s)%s" % [sim_time, den.cell, " %d" % b.uid if b != null else "", why,
+			"; its egg is lost, %d back to the soil" % had if had >= 0 else ""])
+
+
+## A tunnel now lies right beside the den: it is one more open cell, and an egg in it is
+## broken. What the egg held returns to the soil around, as dig leftovers do.
+func _breach_den(den: Node2D, quiet := false) -> void:
+	var b: Node2D = den.keeper
+	den.keeper = null
+	if b != null:
+		b.den = null
+	var had_egg: bool = den.has_egg
+	var had: int = den.clear_egg()
+	grid.open_den(den.cell)
+	Rules.scatter(den.cell, had, grid, "egg-broken(%d,%d)" % [den.cell.x, den.cell.y])
+	counts.den_breached += 1
+	counts.egg_broken += 1 if had_egg else 0
+	dens.erase(den)
+	fx.ring(den.position, Color("ece3cf") if had_egg else Color("9a7650"), 6.0, 36.0, 0.45)
+	fx.chips(den.position, Color("ece3cf") if had_egg else C_SOIL_CHIP, 10 if had_egg else 6)
+	if not quiet:
+		_say("三级魔物的窝被挖开了：蛋碎了，%d 点养分散回周围的土" % had if had_egg else "三级魔物的窝被挖开了（里面没有蛋）")
+	if _log:
+		print("[eco] t=%.2f the den at %s is dug open%s%s" % [sim_time, den.cell, " (kept by %d)" % b.uid if b != null else " (empty)",
+			": its egg is broken, %d back to the soil" % had if had_egg else ""])
+	den.queue_free()
+
+
+func burrowers_alive() -> int:
+	var n := 0
+	for b in burrowers:
+		n += 1 if b.alive else 0
+	return n
+
+
+## Trying things out (the T and Y keys, --exp-put): put a creature on an open cell. It
+## brings its nutrient in from nowhere, so the ledger's starting total rises by as much.
+func put_creature(kind: String, c: Vector2i) -> bool:
+	if not grid.is_open(c):
+		return false
+	if kind == "t3":
+		_spawn_burrower(c, 30)
+		initial_total += 30
+	else:
+		_spawn_ant(c, 12)
+		initial_total += 12
+	return true
+
+
+func _put_at_mouse(kind: String) -> void:
+	var c := Spec.cell_of(_world.get_local_mouse_position() / Spec.CELL_PX)
+	if put_creature(kind, c):
+		_say("试验用：在 %s 放了一%s（凭空带来养分，账目的初始值同步增加）" % [c, "只三级魔物，带 30 点" if kind == "t3" else "队蚂蚁，带 12 点"])
+	else:
+		_say("只能放在通道格里")
+
+
+## For the trace line: how many wall blocks from its den's door each keeper in the soil is
+## now (`o` for one out in a tunnel, `x` for one that cannot get back from where it is).
+func _keepers_away() -> String:
+	var out: Array[String] = []
+	for d in dens:
+		if d.keeper == null:
+			continue
+		if not d.keeper.in_soil:
+			out.append("o")
+			continue
+		var steps := int(Rules.den_field(d.cell, grid).get(d.keeper.cell, -1))
+		out.append(str(steps) if steps >= 0 else "x")
+	return "-" if out.is_empty() else "/".join(out)
+
+
+## For the trace line: the HP of every living tier-three creature.
+func _burrower_hp() -> String:
+	var out: Array[String] = []
+	for b in burrowers:
+		if b.alive:
+			out.append(str(b.hp))
+	return "-" if out.is_empty() else "/".join(out)
+
+
 func _spawn_ant(c: Vector2i, nutrient: int) -> void:
+	_new_ant(c, nutrient)
+	counts.born_ant += 1
+
+
+func _new_ant(c: Vector2i, nutrient: int) -> Node2D:
 	var ways := _open_ways(c)
 	var facing: Vector2i = ways[rng.randi_range(0, ways.size() - 1)] if not ways.is_empty() else Vector2i.RIGHT
 	var a := Node2D.new()
 	a.set_script(Ant)
 	_units.add_child(a)
 	a.find_prey = find_prey
+	a.steer = _steer
+	a.fights = _unit_fights
 	a.setup(grid, rng, _next_uid, c, facing, nutrient)
 	_next_uid += 1
+	_born(a, "ant")
 	a.ate.connect(_on_ant_ate)
 	a.member_died.connect(_on_ant_member_died)
 	a.starved.connect(_on_ant_starved)
+	a.arrived.connect(_on_ant_arrived)
 	a.gone.connect(_on_ant_gone)
+	a.struck.connect(_on_ant_struck)
 	ants.append(a)
-	counts.born_ant += 1
 	fx.ring(Spec.center(c) * Spec.CELL_PX, Color("e0a35c"), 8.0, 30.0, 0.4)
+	return a
 
 
 ## What an ant unit standing on `c` can eat: the bud or flower rooted there first, otherwise
 ## a crawling moss close enough to the cell centre. {} when there is nothing.
 func find_prey(c: Vector2i) -> Dictionary:
+	# ECO-019: a young tier-three creature out in the tunnel, after everything else by default
+	var young := _young_at(c)
+	if young != null and Eco.ANT_YOUNG_BEFORE_MOSS:
+		return {"node": young, "kind": "young"}
 	var p := plant_at(c)
 	if p != null:
 		return {"node": p, "kind": "bud" if p.stage == Plant.Stage.BUD else "flower"}
@@ -425,15 +1257,21 @@ func find_prey(c: Vector2i) -> Dictionary:
 		if s.alive and not s.held and s.visible and s.pos.distance_to(centre) < Eco.ANT_REACH:
 			if best == null or s.pos.distance_to(centre) < best.pos.distance_to(centre):
 				best = s
-	return {} if best == null else {"node": best, "kind": "moss"}
+	if best != null:
+		return {"node": best, "kind": "moss"}
+	return {} if young == null else {"node": young, "kind": "young"}
 
 
 func _on_ant_ate(a: Node2D, kind: String, gained: int, overflow: int) -> void:
 	counts["eaten_" + kind] += 1
+	if a.gathering:
+		counts.gathered += 1
 	if overflow > 0:
-		grid.pool_deposit(overflow, "eaten-overflow(ant %d at %d,%d)" % [a.uid, a.cell.x, a.cell.y])
+		# ECO-013: what a full unit cannot take goes back to the soil around, not to the pool
+		_return_to_soil(a.cell, a.position, overflow, "eaten-overflow(ant %d at %d,%d)" % [a.uid, a.cell.x, a.cell.y])
+		counts.spilled += overflow
 	if _log:
-		print("[eco] t=%.2f ant %d ate a %s at %s: +%d nutrient (%d lost), hp %d, carries %d" % [sim_time, a.uid, kind, a.cell, gained, overflow, a.hp, a.carried])
+		print("[eco] t=%.2f ant %d ate a %s at %s: +%d nutrient (%d back to the soil), hp %d, carries %d" % [sim_time, a.uid, kind, a.cell, gained, overflow, a.hp, a.carried])
 
 
 func _on_ant_member_died(a: Node2D) -> void:
@@ -443,6 +1281,12 @@ func _on_ant_member_died(a: Node2D) -> void:
 
 
 func _on_ant_starved(a: Node2D, had: int) -> void:
+	if a.slain:
+		_return_to_soil(a.cell, a.position, had, "slain(ant %d at %d,%d)" % [a.uid, a.cell.x, a.cell.y])
+		counts.slain_ant_units += 1
+		if _log:
+			print("[eco] t=%.2f ant %d is slain by a hero at %s carrying %d" % [sim_time, a.uid, a.cell, had])
+		return
 	_return_to_soil(a.cell, a.position, had, "starvation(ant %d at %d,%d)" % [a.uid, a.cell.x, a.cell.y])
 	counts.ant_starved += 1
 	if _log:
@@ -466,6 +1310,192 @@ func ant_heads() -> int:
 	for a in ants:
 		n += a.members
 	return n
+
+
+# ------------------------------------------------------------------ ant nests (ECO-007)
+
+func nest_at(c: Vector2i) -> Node2D:
+	for n in nests:
+		if n.alive and n.cell == c:
+			return n
+	return null
+
+
+## The living nest whose scent reaches `c` (the nearest by corridor steps), or null.
+func nest_in_scent(c: Vector2i) -> Node2D:
+	var best: Node2D = null
+	var best_d := -1
+	for n in nests:
+		if not n.alive:
+			continue
+		var d: int = n.steps_to(c)
+		if d >= 0 and d <= Eco.NEST_SCENT and (best_d < 0 or d < best_d):
+			best = n
+			best_d = d
+	return best
+
+
+## Where a worker goes from `from`: home when it has enough to bring, has strayed too far,
+## or is weak while the store holds something to eat; otherwise it wanders by the usual
+## rule (Vector2i.ZERO).
+func _steer(a: Node2D, from: Vector2i, d: Vector2i) -> Vector2i:
+	if a.nest == null or not a.nest.alive:
+		return Vector2i.ZERO
+	var steps: int = a.nest.steps_to(from)
+	if steps < 0:
+		return Vector2i.ZERO
+	if a.homing or steps >= Eco.WORKER_LEASH:
+		return Rules.step_home(from, d, a.nest.field)
+	if a.nest.store > 0 and steps > 0 and Rules.worker_goes_home_to_eat(a.hp, a.members):
+		return Rules.step_home(from, d, a.nest.field)
+	return Vector2i.ZERO
+
+
+func _on_ant_arrived(a: Node2D) -> void:
+	if not a.alive:
+		return
+	if a.nest != null:
+		if a.nest.alive and a.cell == a.nest.cell:
+			_deliver(a)
+			_feed(a)
+			_refill(a)
+		return
+	if not Rules.ant_mature(a.carried, a.members, a.moves_since_meal):
+		return
+	var near := nest_in_scent(a.cell)
+	if near != null:
+		if near.has_room():
+			_join_nest(a, near)
+		return
+	if plant_at(a.cell) != null:
+		return
+	var chance := Rules.nest_chance(_open_ways(a.cell).size(), ants_alive())
+	if chance > 0.0 and rng.randf() < chance:
+		_found_nest(a)
+
+
+## A worker standing on its nest cell empties what it carries into the store.
+func _deliver(a: Node2D) -> void:
+	var amount: int = a.carried
+	a.carried = 0
+	a.homing = false
+	a.replan()
+	if amount > 0:
+		counts.hauled += amount
+		a.nest.deposit(amount)
+		fx.ring(Spec.center(a.cell) * Spec.CELL_PX, Color("ddd3ea"), 6.0, 22.0, 0.35)
+		if _log:
+			print("[eco] t=%.2f ant %d brings %d to nest %d at %s: store %d%s" % [sim_time, a.uid, amount, a.nest.uid, a.nest.cell, a.nest.store, ", mother" if a.nest.has_mother else ""])
+
+
+## A hungry worker on its nest cell eats from the store until it is full.
+func _feed(a: Node2D) -> void:
+	var got: int = a.nest.feed(Rules.worker_meal(a.hp, a.members, a.nest.store, a.hp_cap))
+	if got > 0:
+		a.hp = mini(a.hp + got * Eco.WORKER_STORE_HEAL, Rules.ant_hp_cap(a.members, a.hp_cap))
+		counts.fed += got
+		if _log:
+			print("[eco] t=%.2f ant %d eats %d from the store of nest %d: hp %d, store %d" % [sim_time, a.uid, got, a.nest.uid, a.hp, a.nest.store])
+
+
+## A worker left with one ant gets its second ant back from a nest that can pay for it,
+## once it has come home often enough since.
+func _refill(a: Node2D) -> void:
+	if a.members >= Eco.ANT_MEMBERS:
+		return
+	a.home_visits += 1
+	if not Rules.worker_refill(a.members, a.home_visits, a.nest.has_mother, a.nest.store):
+		return
+	a.body += a.nest.pay_refill()
+	a.add_member()
+	counts.refilled += 1
+	fx.ring(Spec.center(a.cell) * Spec.CELL_PX, Color("c98a4a"), 6.0, 26.0, 0.4)
+	if _log:
+		print("[eco] t=%.2f nest %d at %s gives ant %d its second ant back: hp %d, store %d" % [sim_time, a.nest.uid, a.nest.cell, a.uid, a.hp, a.nest.store])
+
+
+func _found_nest(a: Node2D) -> void:
+	var n := Node2D.new()
+	n.set_script(Nest)
+	_nests.add_child(n)
+	n.setup(grid, _next_uid, a.cell)
+	_next_uid += 1
+	n.seeped.connect(_on_nest_seeped)
+	n.mother_raised.connect(_on_nest_mother_raised)
+	n.mother_died.connect(_on_nest_mother_died)
+	n.worker_ready.connect(_on_nest_worker_ready)
+	n.died.connect(_on_nest_died)
+	nests.append(n)
+	n.workers.append(a)
+	a.nest = n
+	counts.nests += 1
+	fx.ring(Spec.center(a.cell) * Spec.CELL_PX, Color("ddd3ea"), 10.0, 40.0, 0.6)
+	if _log:
+		print("[eco] t=%.2f ant %d settles at %s (%d ways out) and plants nest %d" % [sim_time, a.uid, a.cell, _open_ways(a.cell).size(), n.uid])
+	_deliver(a)
+
+
+func _join_nest(a: Node2D, n: Node2D) -> void:
+	n.workers.append(a)
+	a.nest = n
+	counts.joined += 1
+	if _log:
+		print("[eco] t=%.2f wild ant %d joins nest %d from %s (%d steps away)" % [sim_time, a.uid, n.uid, a.cell, n.steps_to(a.cell)])
+	if a.cell == n.cell:
+		_deliver(a)
+	else:
+		a.head_home()
+
+
+func _nest_to_soil(n: Node2D, amount: int, why: String) -> void:
+	if amount <= 0:
+		return
+	Rules.seep(n.cell, amount, grid, "nest-%s(%d at %d,%d)" % [why, n.uid, n.cell.x, n.cell.y])
+	counts.seeped += amount
+
+
+func _on_nest_seeped(n: Node2D, amount: int, why: String) -> void:
+	_nest_to_soil(n, amount, why)
+	if _log and why == "overflow":
+		print("[eco] t=%.2f nest %d at %s is full: %d seeps into the soil" % [sim_time, n.uid, n.cell, amount])
+
+
+func _on_nest_mother_raised(n: Node2D) -> void:
+	counts.mothers += 1
+	fx.ring(Spec.center(n.cell) * Spec.CELL_PX, Color("c98a4a"), 10.0, 44.0, 0.7)
+	if _log:
+		print("[eco] t=%.2f nest %d at %s raises its mother (store left %d)" % [sim_time, n.uid, n.cell, n.store])
+
+
+func _on_nest_mother_died(n: Node2D, had: int) -> void:
+	_nest_to_soil(n, had, "mother-starved")
+	counts.mother_died += 1
+	if _log:
+		print("[eco] t=%.2f the mother of nest %d at %s starves (%d back to the soil)" % [sim_time, n.uid, n.cell, had])
+
+
+func _on_nest_worker_ready(n: Node2D) -> void:
+	var a := _new_ant(n.cell, 0)
+	a.body = Eco.NEST_WORKER_COST
+	a.nest = n
+	n.workers.append(a)
+	counts.born_worker += 1
+	if _log:
+		print("[eco] t=%.2f nest %d at %s raises worker unit %d (store left %d, %d units)" % [sim_time, n.uid, n.cell, a.uid, n.store, n.workers.size()])
+
+
+func _on_nest_died(n: Node2D, had: int) -> void:
+	_nest_to_soil(n, had, "died")
+	for a in ants:
+		if a.nest == n:
+			a.nest = null
+			a.homing = false
+			a.replan()
+	counts.nest_died += 1
+	if _log:
+		print("[eco] t=%.2f nest %d at %s is gone after %.0f s (%d back to the soil, %d brought in over its life)" % [sim_time, n.uid, n.cell, n.age, had, n.hauled])
+	nests.erase(n)
+	n.queue_free()
 
 
 func _on_ecology(s: Node2D, res: Dictionary) -> void:
@@ -559,17 +1589,13 @@ func _on_withered(p: Node2D, had: int) -> void:
 		print("[eco] t=%.2f bud withers at %s holding %d" % [sim_time, p.cell, had])
 
 
-## A flower at the end of its life: its collected nutrient becomes a brood; the leftover
-## goes where Eco.REMAINDER_TO_POOL says.
+## A flower at the end of its life: the brood carries what it collected, share by share;
+## what is left over returns to the soil around it by the death rule.
 func _on_released(p: Node2D, had: int) -> void:
 	var o := Rules.offspring(had)
-	repro_spent += o.spent
 	var head: Vector2 = p.head_px()
 	if o.left > 0:
-		if Eco.REMAINDER_TO_POOL:
-			grid.pool_deposit(o.left, "flower-remainder(%d,%d)" % [p.cell.x, p.cell.y])
-		else:
-			Rules.scatter(p.cell, o.left, grid, "flower-remainder(%d,%d)" % [p.cell.x, p.cell.y])
+		Rules.death_scatter(p.cell, o.left, grid, "flower-remainder(%d,%d)" % [p.cell.x, p.cell.y])
 	var ways := _open_ways(p.cell)
 	var per_way: Dictionary = {}
 	for i in o.count:
@@ -582,7 +1608,7 @@ func _on_released(p: Node2D, had: int) -> void:
 		per_way[facing] = k + 1
 		var fan := Vector2(facing) * minf(0.24 + 0.1 * k, BROOD_SPREAD_MAX)
 		var s := _new_moss(p.cell)
-		s.setup_brood(grid, rng, _next_uid, p.cell, facing, wait, appear, fan)
+		s.setup_brood(grid, rng, _next_uid, p.cell, facing, o.each, wait, appear, fan)
 		_next_uid += 1
 		_wire_moss(s)
 		counts.born_brood += 1
@@ -599,12 +1625,1096 @@ func _on_plant_gone(p: Node2D) -> void:
 
 # ------------------------------------------------------------------ simulation
 
+# ------------------------------------------------------------------ heroes (ECO-020)
+
+## Where heroes come in: the top of the entrance shaft on a generated map, otherwise the first
+## open cell from the top.
+func hero_entry() -> Vector2i:
+	if map_kind == "gen":
+		for y in grid.rows:
+			if grid.is_open(Vector2i(Eco.GEN_ENTRANCE_COL, y)):
+				return Vector2i(Eco.GEN_ENTRANCE_COL, y)
+	for y in grid.rows:
+		for x in grid.cols:
+			if grid.is_open(Vector2i(x, y)):
+				return Vector2i(x, y)
+	return Vector2i(-1, -1)
+
+
+## A hero of kind `k` (Eco.HERO_KINDS) comes in at the entrance. `wave`: the wave of this run
+## it belongs to (ECO-024); a hero sent on its own is a wave of one.
+func send_hero(k := 0, wave := 0) -> Node2D:
+	var at := hero_entry()
+	if at.x < 0:
+		return null
+	var h := Node2D.new()
+	h.set_script(Hero)
+	_heroes.add_child(h)
+	h.wave = wave if wave > 0 else _open_wave(1)
+	h.target_at = _hero_target
+	h.chase_at = _hero_chase
+	h.follow_at = _hero_follow
+	h.overlord_at = _hero_lord
+	h.must_stay = lord_on_map
+	h.skill_at = _hero_skill
+	h.bolt_at = _hero_bolt
+	h.setup(grid, _next_hero, at, clampi(k, 0, Eco.HERO_KINDS.size() - 1))
+	if hero_orig:
+		var spec: Dictionary = Eco.HERO_KINDS[h.kind]
+		h.as_original = true
+		h.step_seconds = float(spec.speed) / Eco.HERO_FRAMES_PER_SECOND
+		h.hit_seconds = Eco.HERO_BLOW_SECONDS + float(spec.get("wait", 0)) / Eco.HERO_FRAMES_PER_SECOND
+		if not _party_seen.has(h.wave):
+			_party_seen[h.wave] = {}
+		h.seen = _party_seen[h.wave]          # one map for the heroes of a wave
+		h.skills_on = hero_skills             # ECO-032
+	_next_hero += 1
+	h.swung.connect(_on_hero_swung)
+	h.fell.connect(_on_hero_fell)
+	h.left.connect(_on_hero_left)
+	h.grabbed.connect(_on_hero_grabbed)
+	h.took.connect(_on_hero_took)
+	h.fuse_out.connect(_on_hero_fuse_out)
+	h.gone.connect(_on_hero_gone)
+	heroes.append(h)
+	counts.hero_in += 1
+	fx.ring(h.position, Color("e8edf2"), 8.0, 40.0, 0.5)
+	_mark("hero", "the first hero comes in at %s" % at)
+	if _log:
+		print("[eco] t=%.2f hero %d (kind %d) comes in at %s: hp %d, attack %d, defence %d, carrying %d" % [sim_time, h.uid, h.kind, at, h.hp, h.atk, h.def, h.nutrient])
+	return h
+
+
+## The heroes of wave `n` (1 .. Eco.HERO_WAVES.size()) of the original's story come in one after the
+## other. Returns how many.
+func send_wave(n: int) -> int:
+	if hero_entry().x < 0:
+		return 0
+	var who: Array = Eco.HERO_WAVES[clampi(n, 1, Eco.HERO_WAVES.size()) - 1]
+	var wave := _open_wave(who.size())
+	for i in who.size():
+		_hero_queue.append([sim_time + _entry_delay(i), who[i], wave])
+	return who.size()
+
+
+## ECO-030. Seconds after a wave is called that its `i`-th hero comes in: on frames 3, 45 and
+## 90 of 30 a second as in the original; one every Eco.HERO_WAVE_GAP with the old rules.
+func _entry_delay(i: int) -> float:
+	if not hero_orig:
+		return Eco.HERO_WAVE_GAP * i
+	var f: Array[int] = Eco.HERO_ENTRY_FRAMES
+	var frames: int = f[i] if i < f.size() else f[f.size() - 1] + 45 * (i - f.size() + 1)
+	return frames / Eco.HERO_FRAMES_PER_SECOND
+
+
+func heroes_present() -> int:
+	var n := 0
+	for h in heroes:
+		n += 1 if h.present else 0
+	return n
+
+
+## A hero on `c` or right beside it, or null.
+func hero_near(c: Vector2i) -> Node2D:
+	for h in heroes:
+		if h.present and h.disguise == 0 and absi(h.cell.x - c.x) + absi(h.cell.y - c.y) <= 1:      # ECO-032: not a disguised one
+			return h
+	return null
+
+
+## `ahead` is the cell the moss is about to step onto. In the draft it fights any hero in
+## reach; in the second round only a hero standing in its way.
+func _moss_fights(s: Node2D, ahead: Vector2i) -> bool:
+	if heroes.is_empty() or fight_mode == 2:
+		return false
+	if fight_mode == 0:
+		return hero_near(s.cell) != null
+	if ahead == s.cell:
+		return false
+	for h in heroes:
+		if h.present and h.disguise == 0 and h.cell == ahead:
+			return true
+	return false
+
+
+func _unit_fights(a: Node2D) -> bool:
+	return not heroes.is_empty() and hero_near(a.cell) != null
+
+
+func _burrower_foe(b: Node2D) -> Dictionary:
+	if heroes.is_empty():
+		return {}
+	var at: Array[Vector2i] = []
+	for h in heroes:
+		if h.present and h.disguise == 0:
+			at.append(h.cell)
+	return Rules.ambush(b.cell, grid, at)
+
+
+func _burrower_foe_near(b: Node2D) -> bool:
+	return not heroes.is_empty() and hero_near(b.cell) != null
+
+
+## Everything a hero's blow on cell `c` lands on: crawling mosses and ant units standing there,
+## and a tier-three creature out in the tunnel there or with its head out on that cell.
+func hero_foes_at(c: Vector2i) -> Array[Node2D]:
+	var out: Array[Node2D] = []
+	if not grid.is_open(c):
+		return out
+	if fight_mode != 2:
+		for s in mosses:
+			if s.alive and s.cell == c:
+				out.append(s)
+	for a in ants:
+		if a.alive and a.cell == c:
+			out.append(a)
+	for b in burrowers:
+		var at: Variant = b.reach_cell()
+		if at != null and at == c:
+			out.append(b)
+	return out
+
+
+## The cell a hero hits next, looked for in the order its own, up, left, right, down. In the
+## draft: the first with anything on it. In the second round (ECO-021): the first that is the
+## cell it is about to step onto and has something on it, or holds a creature fighting it.
+## null with nothing to hit.
+func _hero_target(h: Node2D) -> Variant:
+	for d in Eco.HERO_STRIKE_ORDER:
+		var c: Vector2i = h.cell + d
+		var foes := hero_foes_at(c)
+		if foes.is_empty():
+			continue
+		if fight_mode != 1 or (c == h.ahead and c != h.cell):
+			return c
+		for t in foes:
+			if _fighting(t):
+				return c
+	return null
+
+
+## ECO-029. One blow: the original's code (+1, never under 1) or the fan wiki's (+2, never
+## under 2), by `hero_orig`.
+func _damage(atk: int, def: int) -> int:
+	return Rules.damage_code(atk, def) if hero_orig else Rules.damage(atk, def)
+
+
+## ECO-029, fight mode 3. The cell a hero steps onto next to go after a creature: one it can
+## walk to within Eco.HERO_SIGHT_STEPS steps, inside the 15 x 9 block around it, and that
+## scores over Eco.HERO_CHASE_BASE for it - the highest score, then the nearest. null with
+## none. (Called with nothing in reach to hit.)
+func _hero_chase(h: Node2D) -> Variant:
+	if fight_mode != 3 or h.disguise > 0:
+		return null
+	var prey: Array = []                # [cell, attack]
+	for s in mosses:
+		if s.alive:
+			prey.append([s.cell, Rules.level_stat("moss", s.level, "atk")])
+	for a in ants:
+		if a.alive:
+			prey.append([a.cell, Rules.level_stat("ant", a.level, "atk") * a.members])
+	for b in burrowers:
+		var at: Variant = b.reach_cell()
+		if at != null:
+			prey.append([at, Rules.level_stat("t3", b.level, "atk")])
+	if prey.is_empty():
+		return null
+	var reach := Rules.hero_reach(h.cell, grid, Eco.HERO_SIGHT_STEPS, h.order)
+	var best := Eco.HERO_CHASE_BASE
+	var best_dist := 0
+	var to: Variant = null
+	for p: Array in prey:
+		var c: Vector2i = p[0]
+		if not reach.first.has(c) or absi(c.x - h.cell.x) > Eco.HERO_SIGHT_HALF.x or absi(c.y - h.cell.y) > Eco.HERO_SIGHT_HALF.y:
+			continue
+		var score := Rules.hero_chase_score(int(p[1]), h.def)
+		var far: int = reach.dist[c]
+		if score > best or (to != null and score == best and far < best_dist):
+			best = score
+			best_dist = far
+			to = h.cell + reach.first[c]
+	return to
+
+
+## ECO-029. The cell a hero steps onto next to follow the others of its wave, or null.
+func _hero_follow(h: Node2D) -> Variant:
+	var trails: Array = []
+	for o in heroes:
+		if o != h and o.present and o.wave == h.wave:
+			trails.append(o.crumb)
+	if trails.is_empty():
+		return null
+	if h.as_original:
+		return Rules.hero_follow_code(h.cell, grid, h.order, int(h.crumb.get(h.cell, -1)), trails)       # ECO-031
+	return Rules.hero_follow(h.cell, grid, h.order, trails)
+
+
+## ECO-031. Every hero in the map stands at the entrance with nothing to do: the map the
+## heroes share and every trail are wiped, nobody is the finder, and all search again from
+## nothing, one after the other.
+func _search_again_when_all_wait() -> void:
+	var waiting: Array[Node2D] = []
+	for h in heroes:
+		if not h.present:
+			continue
+		if not h.as_original or h.mode != Hero.Mode.ENTRANCE:
+			return
+		waiting.append(h)
+	if waiting.is_empty():
+		return
+	lord_finder = null
+	for w: int in _party_seen:
+		(_party_seen[w] as Dictionary).clear()
+	for i in waiting.size():
+		waiting[i].seen.clear()
+		waiting[i].search_again(Eco.HERO_RESTART_GAP * i)
+	_say("勇者都退回了入口，还没找到魔王：全队从头再探一遍")
+	if _log:
+		print("[eco] t=%.2f all %d heroes stand at the entrance: the party searches again from nothing" % [sim_time, waiting.size()])
+
+
+# ------------------------------------------------------------------ the overlord (ECO-030)
+
+func lord_on_map() -> bool:
+	return lord_cell.x >= 0
+
+
+## Puts the overlord on open cell `c`, or takes him off the map when he stands there already.
+## Only while no hero is in. Returns "" when done, else why not (for the notice line).
+func place_lord(c: Vector2i) -> String:
+	if lost:
+		return "这一局已经输了：先按 [R] 重来"
+	if not between_waves():
+		return "有勇者在场时不能挪魔王"
+	if c == lord_cell:
+		lord_cell = Vector2i(-1, -1)
+		lord_home = lord_cell
+		lord_finder = null
+		_lord_sync()
+		return ""
+	if not grid.is_open(c):
+		return "魔王只能放在挖开的通道格里"
+	var entry := hero_entry()
+	if c == entry:
+		return "魔王不能放在入口那一格"
+	var reach := Rules.hero_reach(entry, grid, grid.cols * grid.rows, Eco.N4)
+	if not reach.dist.has(c):
+		return "魔王要放在从入口走得到的地方"
+	lord_cell = c
+	lord_home = c
+	lord_finder = null
+	_lord_sync()
+	if _log:
+		print("[eco] t=%.2f the overlord is put on %s, %d steps from the entrance" % [sim_time, c, reach.dist[c]])
+	return ""
+
+
+func _lord_at_mouse() -> void:
+	var c := Spec.cell_of(_world.get_local_mouse_position() / Spec.CELL_PX)
+	var had := lord_cell == c
+	var why := place_lord(c)
+	if why != "":
+		_say(why)
+	elif had:
+		_say("魔王收起来了：没有魔王时，勇者探完就自己走出去")
+	else:
+		_say("魔王放在 %s：勇者看见了会把他扛回入口，扛到入口这一局就输了；对着他再按 [B] 收起来" % c)
+
+
+func _lord_sync() -> void:
+	if _lord == null:
+		return
+	_lord.visible = lord_cell.x >= 0 and not lost
+	if _lord.visible:
+		_lord.position = Spec.center(lord_cell) * Spec.CELL_PX
+		_lord.queue_redraw()
+
+
+## A placeholder drawn in code (no art yet): a horned figure in a cloak.
+func _draw_lord() -> void:
+	var o := Vector2(0, -5.0 if lord_carrier != null else 0.0)      # lifted while he is carried
+	var dark := Color("1c1424")
+	_lord.draw_rect(Rect2(o + Vector2(-11, -6), Vector2(22, 28)), dark)
+	_lord.draw_rect(Rect2(o + Vector2(-9, -4), Vector2(18, 24)), Color("6b2f8f"))
+	_lord.draw_rect(Rect2(o + Vector2(-2, -4), Vector2(4, 24)), Color("3d1a57"))
+	_lord.draw_colored_polygon(PackedVector2Array([o + Vector2(-9, -19), o + Vector2(-13, -31), o + Vector2(-4, -22)]), Color("e8d9a0"))
+	_lord.draw_colored_polygon(PackedVector2Array([o + Vector2(9, -19), o + Vector2(13, -31), o + Vector2(4, -22)]), Color("e8d9a0"))
+	_lord.draw_circle(o + Vector2(0, -14), 9.5, dark)
+	_lord.draw_circle(o + Vector2(0, -14), 8.0, Color("b9a7d6"))
+	_lord.draw_circle(o + Vector2(-3, -15), 1.6, Color("d8342c"))
+	_lord.draw_circle(o + Vector2(3, -15), 1.6, Color("d8342c"))
+
+
+## What the overlord is to hero `h` right now (hero.gd `overlord_at`): null when he is not
+## this hero's to take - none on the map, somebody carrying him, another hero found him
+## first, or out of this hero's sight; the hero's own cell when it stands on his cell or
+## right beside it and takes him up; else the cell to step onto next on the way to him. The
+## first hero to see him is the finder, and the finder knows the way from anywhere.
+func _hero_lord(h: Node2D) -> Variant:
+	if lord_cell.x < 0 or lord_carrier != null or lost:
+		return null
+	if lord_finder != null and (not is_instance_valid(lord_finder) or not lord_finder.present):
+		lord_finder = null
+	if lord_finder != null and lord_finder != h:
+		return null
+	var gap := absi(lord_cell.x - h.cell.x) + absi(lord_cell.y - h.cell.y)
+	var reach := {}
+	if gap > 1:
+		var known: bool = lord_finder == h
+		reach = Rules.hero_reach(h.cell, grid, grid.cols * grid.rows if known else Eco.HERO_SIGHT_STEPS, h.order)
+		if not reach.first.has(lord_cell):
+			return null
+		if not known and (absi(lord_cell.x - h.cell.x) > Eco.HERO_SIGHT_HALF.x or absi(lord_cell.y - h.cell.y) > Eco.HERO_SIGHT_HALF.y):
+			return null
+	if lord_finder != h:
+		lord_finder = h
+		fx.ring(h.position, Color("d8342c"), 8.0, 52.0, 0.6)
+		_say("勇者发现魔王了！只有发现的这一个会去扛他")
+		if _log:
+			print("[eco] t=%.2f hero %d (kind %d) at %s sees the overlord on %s" % [sim_time, h.uid, h.kind, h.cell, lord_cell])
+	if gap <= 1:
+		return h.cell
+	return h.cell + reach.first[lord_cell]
+
+
+func _on_hero_grabbed(h: Node2D) -> void:
+	lord_carrier = h
+	lord_finder = h
+	fx.ring(Spec.center(lord_cell) * Spec.CELL_PX, Color("d8342c"), 8.0, 60.0, 0.7)
+	_say("魔王被勇者扛起来了！他会沿来路退回入口：在路上拦住他")
+	if _log:
+		print("[eco] t=%.2f hero %d (kind %d) at %s takes the overlord up from %s, %d steps into its trail" % [sim_time, h.uid, h.kind, h.cell, lord_cell, h.crumb.get(h.cell, 0)])
+	_lord_sync()
+
+
+## The carrier is back at the entrance: the run is lost. Nothing is settled.
+func _on_hero_took(h: Node2D) -> void:
+	lost = true
+	_lord_sync()
+	_say("魔王被带走了：这一局输了。按 [R] 重来")
+	if _log:
+		print("[eco] t=%.2f hero %d (kind %d) carries the overlord out at %s: the run is lost" % [sim_time, h.uid, h.kind, h.cell])
+	if _quit_after >= 0.0:
+		_quit_after = sim_time            # a measuring run ends here
+	elif not _selftest and _lose_panel != null:
+		_lose_panel.visible = true
+
+
+## It is busy hitting a hero right now.
+func _fighting(t: Node2D) -> bool:
+	if t.get_script() == Moss:
+		return t.phase == Moss.Phase.FIGHT
+	if t.get_script() == Ant:
+		return t.phase == Ant.Phase.FIGHT
+	return t.phase == Burrower.Phase.FIGHT or t.phase == Burrower.Phase.SNAP
+
+
+func _on_hero_swung(h: Node2D, at: Vector2i) -> void:
+	if h.skills_on and h.magic:            # ECO-032: a wizard's blow is a bolt from its own cell
+		var way: Vector2i = at - h.cell if at != h.cell else h.dir
+		bolts.append({"cell": h.cell, "dir": way, "magic": h.atk, "owner": h, "wait": 0.0, "fresh": true})
+		return
+	fx.ring(Spec.center(at) * Spec.CELL_PX, Color("e8edf2"), 4.0, 22.0, 0.25)
+	for t in hero_foes_at(at):
+		if t.get_script() == Moss:
+			var got: int = t.bitten(_blow(h, t, "moss"))
+			t.flinch()
+			if got >= 0:
+				_return_to_soil(t.cell, t.position, got, "slain(moss %d at %d,%d)" % [t.uid, t.cell.x, t.cell.y])
+				counts.slain_moss += 1
+				h.kills += 1
+		elif t.get_script() == Ant:
+			var before: int = t.members
+			t.hurt(_blow(h, t, "ant"))
+			counts.slain_ants += before - (t.members if t.alive else 0)
+			h.kills += 0 if t.alive else 1
+		else:
+			t.hurt(_blow(h, t, "t3"))
+			h.kills += 0 if t.alive else 1
+
+
+func _hurt_hero(h: Node2D, damage: int, by: String) -> void:
+	hero_damage[by] = int(hero_damage.get(by, 0)) + damage
+	h.hurt(damage)
+
+
+func _on_moss_struck(s: Node2D) -> void:
+	var h := hero_near(s.cell)
+	if h != null and fight_mode != 2:
+		_hurt_hero(h, _damage(Rules.level_stat("moss", s.level, "atk"), h.def), "moss")
+
+
+func _on_ant_struck(a: Node2D) -> void:
+	var h := hero_near(a.cell)
+	if h != null:
+		_hurt_hero(h, _damage(Rules.level_stat("ant", a.level, "atk") * a.members, h.def), "ants")      # the unit's ants hit as one blow
+
+
+## `times` over 1 is the blow it bursts out of the wall with. Biting from the wall it reaches
+## only the cell its head is out on; out in the tunnel, its own cell and the ones beside it.
+func _on_burrower_struck(b: Node2D, times: int) -> void:
+	var h: Node2D = null
+	if b.in_soil:
+		for x in heroes:
+			if x.present and x.disguise == 0 and x.cell == b.cell + b.face:
+				h = x
+	else:
+		h = hero_near(b.cell)
+	if times > 1:
+		counts.t3_strikes += 1
+		_mark("strike", "the first tier-three creature bursts out at a hero at %s" % b.cell)
+	if h == null:
+		return
+	if not b.in_soil and h.cell != b.cell:
+		b.dir = h.cell - b.cell
+	_hurt_hero(h, _damage(Rules.level_stat("t3", b.level, "atk") * times, h.def), "tier3 strike" if times > 1 else "tier3")
+
+
+## It leaves what it brought in the soil around it; that much is new to the map.
+func _on_hero_fell(h: Node2D) -> void:
+	var share: int = int(floor(h.nutrient / 2.0)) if hero_orig else h.nutrient      # ECO-029: half of it, as in the original
+	var placed := Rules.hero_scatter(h.cell, share, grid)
+	initial_total += placed
+	hero_brought += placed
+	counts.hero_fell += 1
+	if h == lord_carrier or h == lord_finder:          # ECO-030: the overlord is anybody's to find again
+		var carried := h == lord_carrier
+		lord_carrier = null
+		lord_finder = null
+		if carried:
+			for o in heroes:
+				if o != h and o.present:
+					o.rouse()
+			_say("扛着魔王的勇者倒下了：魔王留在 %s" % lord_cell)
+			if _log:
+				print("[eco] t=%.2f the hero carrying the overlord falls; he stays on %s" % [sim_time, lord_cell])
+		_lord_sync()
+	fx.ring(h.position, Color("ffd76a"), 8.0, 46.0, 0.6)
+	_mark("hero_fell", "the first hero falls at %s" % h.cell)
+	if _log:
+		print("[eco] t=%.2f hero %d (kind %d) falls at %s after %.0f s, %d steps (%d back), %d cells seen, %d blows, %d kills: %d of its %d points land in the soil" % [
+			sim_time, h.uid, h.kind, h.cell, h.age, h.steps, h.back_steps, h.seen.size(), h.blows, h.kills, placed, h.nutrient])
+	_hero_out(h)
+
+
+func _on_hero_left(h: Node2D) -> void:
+	counts.hero_left += 1
+	_mark("hero_left", "the first hero walks out again")
+	if _log:
+		print("[eco] t=%.2f hero %d (kind %d) leaves after %.0f s, %d steps (%d back), %d cells seen, %d blows, %d kills, hp %d of %d" % [
+			sim_time, h.uid, h.kind, h.age, h.steps, h.back_steps, h.seen.size(), h.blows, h.kills, h.hp, h.hp_max])
+	_hero_out(h)
+
+
+func _on_hero_gone(h: Node2D) -> void:
+	heroes.erase(h)
+	h.queue_free()
+
+
+# ------------------------------------------------------------------ fighting spirit and skills (ECO-032)
+
+func _clear_skill_things() -> void:
+	torches.clear()
+	fires.clear()
+	whirls.clear()
+	bolts.clear()
+	barrels.clear()
+	if _skill_layer != null:
+		_skill_layer.queue_redraw()
+
+
+## How many creatures a hero counts on cell `c`: an ant unit counts as its ants.
+func _foe_count(c: Vector2i) -> int:
+	var n := 0
+	for t in hero_foes_at(c):
+		n += t.members if t.get_script() == Ant else 1
+	return n
+
+
+## Creatures on the square of `half` cells each way round `c` (the hero's own cell too).
+func _foes_round(c: Vector2i, half: int) -> int:
+	var n := 0
+	for dy in range(-half, half + 1):
+		for dx in range(-half, half + 1):
+			n += _foe_count(c + Vector2i(dx, dy))
+	return n
+
+
+## Everything on cell `at` takes a blow with a physical and a magic part, each against the
+## creature's own defence of that kind. `h`: the hero it counts for (may be gone). Returns
+## how many it struck; `only_one` stops after the first.
+func _strike_cell(h: Variant, at: Vector2i, phys: int, magic: int, only_one := false) -> int:
+	var by: Node2D = h if h != null and is_instance_valid(h) else null
+	var n := 0
+	for t in hero_foes_at(at):
+		var tribe := "moss" if t.get_script() == Moss else ("ant" if t.get_script() == Ant else "t3")
+		var dmg := Rules.damage_parts(phys, Rules.level_stat(tribe, t.level, "def"), magic, Rules.level_stat(tribe, t.level, "res"))
+		var slain := false
+		if tribe == "moss":
+			var got: int = t.bitten(dmg)
+			t.flinch()
+			if got >= 0:
+				_return_to_soil(t.cell, t.position, got, "slain(moss %d at %d,%d)" % [t.uid, t.cell.x, t.cell.y])
+				counts.slain_moss += 1
+				slain = true
+		elif tribe == "ant":
+			var before: int = t.members
+			t.hurt(dmg)
+			counts.slain_ants += before - (t.members if t.alive else 0)
+			slain = not t.alive
+		else:
+			t.hurt(dmg)
+			slain = not t.alive
+		if slain and by != null:
+			by.kills += 1
+		n += 1
+		if only_one:
+			break
+	return n
+
+
+## hero.gd `bolt_at`: the way a wizard shoots along a line, or null.
+func _hero_bolt(h: Node2D) -> Variant:
+	return Rules.hero_bolt_line(h.cell, grid, h.order, _foe_count)
+
+
+## The overlord is where hero `h` can see him: nobody carrying him, inside its sight block
+## and within its sight steps along the tunnels.
+func _lord_in_sight(h: Node2D) -> bool:
+	if lord_cell.x < 0 or lord_carrier != null or lost:
+		return false
+	if absi(lord_cell.x - h.cell.x) > Eco.HERO_SIGHT_HALF.x or absi(lord_cell.y - h.cell.y) > Eco.HERO_SIGHT_HALF.y:
+		return false
+	return lord_cell == h.cell or Rules.hero_reach(h.cell, grid, Eco.HERO_SIGHT_STEPS, h.order).first.has(lord_cell)
+
+
+## hero.gd `skill_at`: the hero's skills in the original's order; the first it knows that it
+## can use and whose own condition holds is used. Returns its name, "" with none.
+func _hero_skill(h: Node2D) -> String:
+	for s: String in Eco.SKILL_ORDER:
+		if not h.skills.has(s):
+			continue
+		if h.disguise > 0 and Eco.SKILL_NOT_DISGUISED.has(s):
+			continue
+		var level: int = h.skills[s]
+		if not Rules.hero_skill_ready(s, level, h.morale, h.morale_plus, h.mp, int(h.cool.get(s, 0))):
+			continue
+		if not _skill_does(h, s, Eco.SKILLS[s][level - 1], level):
+			continue
+		var before: int = h.morale
+		h.used(s)
+		skill_counts[s] = int(skill_counts.get(s, 0)) + 1
+		fx.ring(h.position, Color("f2c14e"), 8.0, 44.0, 0.45)
+		_say("%s 用了「%s」（鬥志 %d → %d，MP 剩 %d）" % [Eco.HERO_KINDS[h.kind].name, Eco.SKILL_NAMES[s], before, h.morale, h.mp])
+		if _log:
+			print("[eco] t=%.2f hero %d (kind %d) at %s uses %s level %d: spirit %d -> %d, mp %d, hp %d of %d" % [sim_time, h.uid, h.kind, h.cell, s, level, before, h.morale, h.mp, h.hp, h.hp_max])
+		_skill_layer.queue_redraw()
+		return s
+	return ""
+
+
+## Nothing in sight for hero `h` to fight: nothing in reach and nothing to go after.
+func _calm(h: Node2D) -> bool:
+	return _hero_target(h) == null and _hero_chase(h) == null
+
+
+## Skill `s` of hero `h`: when its own condition holds it does what it does (all but the
+## hero's own cost) and returns true.
+func _skill_does(h: Node2D, s: String, row: Dictionary, level: int) -> bool:
+	match s:
+		"tornado":
+			var best := -1
+			var way := 0
+			var total := 0
+			for i in Eco.DIR4.size():
+				var n := _foe_count(h.cell + Eco.DIR4[i])
+				total += n
+				if n > best:
+					best = n
+					way = i
+			if total < 2:
+				return false
+			whirls.append({"w": Rules.tornado_new(h.cell, way, int(row.extra)), "magic": int(row.magic), "owner": h, "wait": Eco.TORNADO_FIRST / Eco.HERO_FRAMES_PER_SECOND})
+			return true
+		"volcano":
+			var facing := Eco.DIR4.find(h.dir)
+			if facing < 0:
+				return false
+			var seen_n := 0
+			for off: Vector2i in Eco.VOLCANO_SHAPE[facing]:
+				seen_n += _foe_count(h.cell + off)
+			if seen_n < 2:
+				return false
+			_new_fire(h.cell, h.dir, int(row.extra), int(row.magic), h, {})
+			return true
+		"spin":
+			var beside := 0
+			for d in Eco.DIR4:
+				beside += _foe_count(h.cell + d)
+			if beside < 2:
+				return false
+			for dy in [-1, 0, 1]:
+				for dx in [-1, 0, 1]:
+					if dx != 0 or dy != 0:
+						var c: Vector2i = h.cell + Vector2i(dx, dy)
+						if _strike_cell(h, c, h.blow_power(int(row.phys)), 0) > 0:
+							fx.ring(Spec.center(c) * Spec.CELL_PX, Color("e8edf2"), 4.0, 22.0, 0.25)
+			return true
+		"bomb":
+			if h.bomb_rest > 0 or h.mode == Hero.Mode.CHASE or _foes_round(h.cell, 2) < 2:
+				return false
+			barrels.append({"cell": h.cell, "owner": h, "phys": int(row.phys), "magic": int(row.magic)})
+			h.bomb_turns = Eco.BOMB_TURNS
+			h.bomb_rest = Eco.BOMB_REST
+			return true
+		"disguise":
+			if h.disguise > 0 or h.mode == Hero.Mode.CHASE or h.hp * 100 > h.hp_max * Eco.DISGUISE_HP_PERCENT:
+				return false
+			if _foes_round(h.cell, 2) > 0 or _lord_in_sight(h):
+				return false
+			h.disguise = level
+			h.safe_turns = Eco.DISGUISE_SAFE
+			return true
+		"drain":
+			if h.hp * 100 > h.hp_max * Eco.DRAIN_HP_PERCENT:
+				return false
+			for d in Eco.DIR4:
+				if _strike_cell(h, h.cell + d, h.blow_power(int(row.phys)), 0, true) > 0:
+					fx.ring(Spec.center(h.cell + d) * Spec.CELL_PX, Color("e0584a"), 4.0, 26.0, 0.3)
+					h.heal(h.hp_max * int(row.magic) / 100.0)
+					return true
+			return false
+		"heal":
+			if not _calm(h):
+				return false
+			for o in heroes:
+				if o.present and o.hp * 100 <= o.hp_max * Eco.HEAL_HP_PERCENT:
+					o.heal(int(row.magic) + h.atk)
+					fx.ring(o.position, Color("7fd67a"), 6.0, 40.0, 0.5)
+					return true
+			return false
+		"boost":
+			if not _calm(h):
+				return false
+			var any := false
+			for o in heroes:
+				if o.present and o.skills_on and o.add_boost():
+					any = true
+					fx.ring(o.position, Color("ff8a3d"), 6.0, 40.0, 0.5)
+			return any
+		"torch":
+			if h.cell.y - h.entry.y < Eco.TORCH_ROWS or not _calm(h):
+				return false
+			for c in torches:
+				if absi(c.x - h.cell.x) + absi(c.y - h.cell.y) < Eco.TORCH_GAP:
+					return false
+			torches.append(h.cell)
+			return true
+	return false
+
+
+## A fire of a volcano on `c`, burning towards `d` with `steps` more steps in it. `lit` is
+## shared by the fires of one casting: where it has lit one with how many steps, so the same
+## cell is not lit twice over.
+func _new_fire(c: Vector2i, d: Vector2i, steps: int, magic: int, owner: Variant, lit: Dictionary) -> void:
+	if not grid.is_open(c):
+		return
+	lit[[c, steps]] = true
+	fires.append({"cell": c, "dir": d, "steps": steps, "magic": magic, "owner": owner, "age": 0.0, "hits": 0, "spread": false, "lit": lit})
+
+
+## The fuse of hero `h`'s barrel has run out: every barrel it set goes off, striking every
+## creature on the 3 x 3 round it with both parts.
+func _on_hero_fuse_out(h: Node2D) -> void:
+	for b: Dictionary in barrels.duplicate():
+		if b.owner != h:
+			continue
+		barrels.erase(b)
+		var c: Vector2i = b.cell
+		fx.ring(Spec.center(c) * Spec.CELL_PX, Color("ff8a3d"), 10.0, 96.0, 0.5)
+		var struck := 0
+		for dy in [-1, 0, 1]:
+			for dx in [-1, 0, 1]:
+				struck += _strike_cell(h, c + Vector2i(dx, dy), int(b.phys), int(b.magic))
+		if _log:
+			print("[eco] t=%.2f the barrel of hero %d goes off on %s: %d struck" % [sim_time, h.uid, c, struck])
+	_skill_layer.queue_redraw()
+
+
+## Bolts, fires and whirls move on; a hero that has stepped onto a torch gets its HP.
+func _skills_advance(delta: float) -> void:
+	var fps: float = Eco.HERO_FRAMES_PER_SECOND
+	var busy := not bolts.is_empty() or not fires.is_empty() or not whirls.is_empty()
+	# a bolt strikes the cell it is on, then flies a cell on; soil ends it
+	for b: Dictionary in bolts.duplicate():
+		b.wait -= delta
+		var guard := 0
+		while b.wait <= 0.0 and guard < 64:
+			guard += 1
+			if not b.fresh:
+				b.cell += b.dir
+			b.fresh = false
+			if not grid.is_open(b.cell) or b.dir == Vector2i.ZERO:
+				bolts.erase(b)
+				break
+			_strike_cell(b.owner, b.cell, 0, int(b.magic))
+			b.wait += Eco.BOLT_STEP_FRAMES / fps
+	# a fire hits its cell every FIRE_HIT_EVERY frames from its first, spreads once, burns out
+	for f: Dictionary in fires.duplicate():
+		f.age += delta * fps
+		while f.age >= 1.0 + Eco.FIRE_HIT_EVERY * f.hits and 1.0 + Eco.FIRE_HIT_EVERY * f.hits <= Eco.FIRE_FRAMES:
+			f.hits += 1
+			_strike_cell(f.owner, f.cell, 0, int(f.magic))
+		if not f.spread and f.age >= Eco.FIRE_SPREAD_AT:
+			f.spread = true
+			if f.steps > 0:
+				for c in Rules.fire_spread(f.cell, f.dir, grid):
+					if not f.lit.has([c, f.steps - 1]):
+						_new_fire(c, f.dir, f.steps - 1, f.magic, f.owner, f.lit)
+		if f.age >= Eco.FIRE_FRAMES:
+			fires.erase(f)
+	# a whirl steps a cell at a time and strikes where it comes
+	for w: Dictionary in whirls.duplicate():
+		w.wait -= delta
+		var guard := 0
+		while w.wait <= 0.0 and guard < 64:
+			guard += 1
+			if not Rules.tornado_step(w.w, grid):
+				whirls.erase(w)
+				break
+			_strike_cell(w.owner, w.w.cell, 0, int(w.magic))
+			if w.w.count >= w.w.limit:
+				whirls.erase(w)
+				break
+			w.wait += Eco.TORNADO_STEP / fps
+	# torches: 1 % of its full HP to a hero each time it comes onto one
+	if not torches.is_empty():
+		for h in heroes:
+			if not h.present or h.phase == Hero.Phase.WALK:
+				continue
+			if torches.has(h.cell):
+				if h.torch_cell != h.cell:
+					h.torch_cell = h.cell
+					h.heal(h.hp_max / 100.0)
+			else:
+				h.torch_cell = Vector2i(-1, -1)
+	if busy or not torches.is_empty() or not barrels.is_empty():
+		_skill_layer.queue_redraw()
+
+
+## Placeholders drawn in code (no art yet).
+func _draw_skills() -> void:
+	var px: float = Spec.CELL_PX
+	var flick := 0.5 + 0.5 * sin(sim_time * 11.0)
+	for c in torches:
+		var o: Vector2 = Spec.center(c) * px
+		_skill_layer.draw_rect(Rect2(o + Vector2(-2, -4), Vector2(4, 18)), Color("6b4a2b"))
+		_skill_layer.draw_circle(o + Vector2(0, -8), 5.0 + flick, Color("ff8a3d"))
+		_skill_layer.draw_circle(o + Vector2(0, -9), 2.5, Color("ffe08a"))
+	for b: Dictionary in barrels:
+		var o: Vector2 = Spec.center(b.cell) * px
+		_skill_layer.draw_rect(Rect2(o + Vector2(-8, -2), Vector2(16, 18)), Color("3a2414"))
+		_skill_layer.draw_rect(Rect2(o + Vector2(-6, 0), Vector2(12, 14)), Color("9a6a3a"))
+		_skill_layer.draw_rect(Rect2(o + Vector2(-6, 5), Vector2(12, 3)), Color("3a2414"))
+		_skill_layer.draw_circle(o + Vector2(0, -5), 2.0 + flick, Color("ffe08a"))
+	for f: Dictionary in fires:
+		var o: Vector2 = Spec.center(f.cell) * px
+		var fade := clampf(1.0 - f.age / Eco.FIRE_FRAMES, 0.0, 1.0)
+		_skill_layer.draw_circle(o, px * 0.42, Color(1.0, 0.35, 0.1, 0.25 + 0.5 * fade))
+		_skill_layer.draw_circle(o + Vector2(0, -3), px * 0.22, Color(1.0, 0.85, 0.3, 0.3 + 0.6 * fade))
+	for w: Dictionary in whirls:
+		var o: Vector2 = Spec.center(w.w.cell) * px
+		for i in 3:
+			_skill_layer.draw_arc(o + Vector2(0, 8 - 9 * i), 6.0 + 5.0 * i, sim_time * 14.0 + i, sim_time * 14.0 + i + 4.4, 12, Color(0.75, 0.95, 0.9, 0.85), 2.5)
+	for b: Dictionary in bolts:
+		var o: Vector2 = Spec.center(b.cell) * px
+		_skill_layer.draw_circle(o, 7.0, Color(0.7, 0.5, 1.0, 0.5))
+		_skill_layer.draw_circle(o, 3.5, Color(0.95, 0.9, 1.0))
+
+
+# ------------------------------------------------------------------ digging power and upgrades (ECO-024)
+
+func _reset_dig_power() -> void:
+	dig_power = dig_power_start
+	dig_stats = DIG_STATS.duplicate()
+	upgrade_log.clear()
+	for tribe: String in tribe_level:
+		tribe_level[tribe] = 1
+	_waves.clear()
+	_party_seen.clear()
+	_wave_seq = 0
+	_upgrade_pending = _upgrade_plan.duplicate()
+	_upgrade_due.clear()
+	_demo_hold = 0.0
+	settling = 0
+	_settle_info = {}
+	_army_start = 0
+	_wave_began = 0.0
+	if _settle_panel != null:
+		_settle_panel.visible = false
+
+
+## A creature has just come into being: it is of the species its tribe is at now, and stays
+## so. For the first species (always, with upgrades off) nothing is touched.
+func _born(node: Node2D, tribe: String) -> void:
+	var level: int = tribe_level[tribe] if upgrades_on else 1
+	if level <= 1:
+		return
+	node.level = level
+	node.hp = Rules.level_stat(tribe, level, "hp")
+	node.hp_cap = Rules.level_stat(tribe, level, "cap")
+	node.modulate = Eco.SPECIES_TINT[level - 1]       # placeholder: the same look in another colour
+	dig_stats["born_" + tribe] += 1
+
+
+## What a hero's blow takes from creature `t` of `tribe`: against its species' defence.
+func _blow(h: Node2D, t: Node2D, tribe: String) -> int:
+	return _damage(h.blow_power(), Rules.level_stat(tribe, t.level, "res" if h.magic else "def"))      # ECO-032: doubled by each layer of the boost
+
+
+func _open_wave(n: int) -> int:
+	_wave_seq += 1
+	_waves[_wave_seq] = n
+	return _wave_seq
+
+
+## A hero has fallen or walked out. When it was the last of its wave, the wave is over.
+func _hero_out(h: Node2D) -> void:
+	if not _waves.has(h.wave):
+		return
+	_waves[h.wave] -= 1
+	if _waves[h.wave] > 0:
+		return
+	_waves.erase(h.wave)
+	_party_seen.erase(h.wave)
+	if heroes_present() == 0:
+		torches.clear()               # ECO-032 (the AI's): torches and barrels go with the wave
+		barrels.clear()
+	_wave_over(h.wave)
+
+
+## No hero in the map and none of a wave still to come in.
+func between_waves() -> bool:
+	return heroes_present() == 0 and _hero_queue.is_empty()
+
+
+## ECO-026. The army of what is alive, by tribe: every creature counts its species' value. A
+## bud or a flower counts as the first moss species; an ant unit as one insect.
+func army_by_tribe() -> Dictionary:
+	var by := {"moss": 0, "ant": 0, "t3": 0}
+	for s in mosses:
+		if s.alive:
+			by.moss += Rules.army_power("moss", s.level)
+	by.moss += (count_alive(Plant.Stage.BUD) + count_alive(Plant.Stage.FLOWER)) * Rules.army_power("moss", 1)
+	for a in ants:
+		if a.alive:
+			by.ant += Rules.army_power("ant", a.level)
+	for b in burrowers:
+		if b.alive:
+			by.t3 += Rules.army_power("t3", b.level)
+	return by
+
+
+func army_total() -> int:
+	var by := army_by_tribe()
+	return by.moss + by.ant + by.t3
+
+
+## ECO-028. Whole seconds the wave now running has taken: since the run began or since the
+## last settlement (the original counts from the start of the wave's digging phase).
+func wave_seconds() -> int:
+	return int(floor(maxf(sim_time - _wave_began, 0.0)))
+
+
+## Wave number `wave` of this run is over. As in the second original game (read from its code
+## and recorded in play, 2026-11-28): first the upgrade screen, where upgrades are bought out of
+## what is left of this wave's digging power - the stand-in player's orders at once; played by
+## hand with upgrades on, the screen stays up and the simulation stands still until the player
+## goes on. Then the wave is settled out of what remains: what is kept "x 1.2" + the army part
+## + the time part becomes the new digging power (see _end_settlement; ECO-028, the formula of
+## the original's code), so what was spent on upgrades is not multiplied. (The original skips
+## the upgrade screen after a stage's last wave; this trial has no last wave.)
+func _wave_over(wave: int) -> void:
+	dig_stats.waves_over += 1
+	for e: Array in _upgrade_pending.duplicate():
+		if e[0] < 0.0 and int(-e[0]) == wave:
+			_upgrade_pending.erase(e)
+			_upgrade_due.append(e[1])
+	if not dig_power_on and not upgrades_on:
+		return
+	var by := army_by_tribe()
+	var army: int = by.moss + by.ant + by.t3
+	var bonus := Rules.army_bonus(wave, army, _army_start) if dig_power_on else 0
+	var seconds := wave_seconds()
+	var time_part := Rules.time_bonus(wave, seconds) if dig_power_on else 0
+	_settle_info = {"wave": wave, "by": by, "army": army, "start": _army_start, "bonus": bonus, "seconds": seconds, "time": time_part, "left": dig_power, "spent": 0, "kept": dig_power, "next": -1}
+	_army_start = army                  # the next wave begins from here
+	_wave_began = sim_time
+	settling = wave
+	if upgrades_on:
+		_buy_due()
+		if not _selftest and _quit_after < 0.0 and _settle_panel != null:
+			_settle_label.text = settlement_text()
+			_settle_panel.visible = true
+			return
+	_end_settlement()
+
+
+## The upgrade screen closes, the wave is settled out of what is left after the upgrades, and
+## the simulation goes on.
+func _end_settlement() -> void:
+	if settling != 0 and not _settle_info.is_empty():
+		var info := _settle_info
+		if dig_power_on:
+			var kept := dig_power
+			dig_power = Rules.next_dig_power(kept, info.bonus, info.time)
+			dig_stats.earned += dig_power - kept
+			info.kept = kept
+			info.next = dig_power
+			_say("第 %d 波结算：升级花掉 %d 以后剩下的 %d × 1.2 ＝ %d，加军力奖励 %d（军力 %d，这一波增加 %d），加时间奖励 %d（用时 %d 秒），现在的挖掘力 %d" % [info.wave, info.spent, kept, Rules.dig_kept(kept), info.bonus, info.army, maxi(info.army - info.start, 0), info.time, info.seconds, dig_power])
+		if _log:
+			print("[eco] t=%.2f wave %d is over: army %d (%s), %d when it began; took %d s; left %d, upgrades %d, kept %d x 1.2 = %d + army bonus %d + time bonus %d = digging power %d" % [sim_time, info.wave, info.army, info.by, info.start, info.seconds, info.left, info.spent, info.kept, Rules.dig_kept(info.kept), info.bonus, info.time, dig_power if dig_power_on else -1])
+	settling = 0
+	if _settle_panel != null:
+		_settle_panel.visible = false
+
+
+## One line of the settlement screen for a tribe: what is born now, what would be, the price.
+func _settle_line(tribe: String, key: String) -> String:
+	var level: int = tribe_level[tribe]
+	var names: Array = Eco.SPECIES_NAMES[tribe]
+	var cost := Rules.upgrade_cost(tribe, level)
+	if cost < 0:
+		return "[%s]  %s：已经是最后一种" % [key, names[level - 1]]
+	var per := Eco.ANT_MEMBERS if tribe == "ant" else 1          # an ant unit's attack is shown whole
+	var price := "免费（挖掘力没有开）"
+	if dig_power_on:
+		price = "%d%s" % [cost, "" if dig_power >= cost else "（挖掘力不够）"]
+	return "[%s]  %s → %s      出生生命 %d → %d    上限 %d → %d    攻击 %d → %d    物防 %d → %d    魔防 %d → %d      价格 %s" % [key, names[level - 1], names[level],
+		Rules.level_stat(tribe, level, "hp"), Rules.level_stat(tribe, level + 1, "hp"), Rules.level_stat(tribe, level, "cap"), Rules.level_stat(tribe, level + 1, "cap"),
+		Rules.level_stat(tribe, level, "atk") * per, Rules.level_stat(tribe, level + 1, "atk") * per, Rules.level_stat(tribe, level, "def"), Rules.level_stat(tribe, level + 1, "def"),
+		Rules.level_stat(tribe, level, "res"), Rules.level_stat(tribe, level + 1, "res"), price]
+
+
+## What the settlement screen says.
+func settlement_text() -> String:
+	var info := _settle_info
+	var text := "第 %d 波打完 · 升级（游戏已暂停；继续以后结算）\n" % info.wave
+	if dig_power_on:
+		var n: int = maxi(info.wave, 1)
+		var gain: int = maxi(info.army - info.start, 0)
+		text += "这一波剩下的挖掘力 %d，升级花掉 %d，现在 %d（升级的钱从这里出）\n" % [info.left, info.spent, dig_power]
+		text += "继续以后结算：现在的 %d × 1.2 ＝ %d，加军力奖励 %d，加时间奖励 %d ＝ 下一波 %d\n" % [dig_power, Rules.dig_kept(dig_power), info.bonus, info.time, Rules.next_dig_power(dig_power, info.bonus, info.time)]
+		text += "军力奖励：军力 %d（苔 %d、蚂蚁 %d、三级魔物 %d），这一波开始时 %d，增加 %d；(%d − %d) × ⌊%d ÷ %d⌋ ÷ (%d × %d) ＝ %d\n" % [info.army, info.by.moss, info.by.ant, info.by.t3, info.start, gain,
+			Eco.ARMY_BONUS_WAVE_CAP, n, gain, Eco.ARMY_BONUS_STEP, Eco.ARMY_BONUS_DIVISOR, n, info.bonus]
+		text += "时间奖励：这一波用时 %d 秒；(%d × %d ＋ %d − %d) × %d ＝ %d（不足 0 算 0）\n" % [info.seconds, Eco.TIME_BONUS_PER_WAVE, n, Eco.TIME_BONUS_BASE, info.seconds, Eco.TIME_BONUS_RATE, info.time]
+	else:
+		text += "挖掘力没有开：不结算挖掘力，升级不花钱\n"
+	text += "\n升级：之后出生的换成下一种魔物，已经在场上的不变；不升级就直接继续\n"
+	text += _settle_line("moss", "Q") + "\n" + _settle_line("ant", "E") + "\n" + _settle_line("t3", "C") + "\n"
+	text += "\n[Enter] 或 [空格] 继续"
+	return text
+
+
+## Buy the next level for a tribe. Returns "" when it is bought, otherwise why not.
+func buy_upgrade(tribe: String) -> String:
+	if not upgrades_on:
+		return "升级的试验没有打开（按 U）"
+	var level: int = tribe_level[tribe]
+	var cost := Rules.upgrade_cost(tribe, level)
+	if cost < 0:
+		return "%s已经是最高的第 %d 级" % [Eco.TRIBE_NAMES[tribe], level]
+	if settling == 0:
+		return "升级只能在一波勇者打完的升级画面里买"
+	if dig_power_on:
+		if dig_power < cost:
+			return "挖掘力不够：%s升到第 %d 级要 %d，现在只有 %d" % [Eco.TRIBE_NAMES[tribe], level + 1, cost, dig_power]
+		dig_power -= cost
+		dig_stats.spent_on_upgrades += cost
+		if _settle_info.has("spent"):
+			_settle_info.spent += cost
+	tribe_level[tribe] = level + 1
+	dig_stats.upgrades += 1
+	upgrade_log.append([sim_time, tribe, level + 1, dig_power if dig_power_on else -1])
+	_refresh_view_label()
+	_mark("upgrade", "the first upgrade is bought: %s to level %d" % [tribe, level + 1])
+	if _log:
+		print("[eco] t=%.2f upgrade: %s to level %d for %d, digging power left %d" % [sim_time, tribe, level + 1, cost if dig_power_on else 0, dig_power if dig_power_on else -1])
+	return ""
+
+
+func _buy_by_key(tribe: String) -> void:
+	var why := buy_upgrade(tribe)
+	if why != "":
+		_say(why)
+	else:
+		var level: int = tribe_level[tribe]
+		_say("%s：之后出生的是「%s」；已经在场上的不变" % [Eco.TRIBE_NAMES[tribe], Eco.SPECIES_NAMES[tribe][level - 1]])
+	if settling != 0 and _settle_panel != null and _settle_panel.visible:
+		_settle_label.text = settlement_text()
+
+
+## The orders of --upgrades whose time has come fall due. They are bought at a settlement.
+func _upgrade_tick() -> void:
+	for e: Array in _upgrade_pending.duplicate():
+		if e[0] >= 0.0 and sim_time >= e[0]:
+			_upgrade_pending.erase(e)
+			_upgrade_due.append(e[1])
+
+
+## At a settlement: what the stand-in player has ordered is bought, in order, as far as the
+## digging power goes.
+func _buy_due() -> void:
+	while not _upgrade_due.is_empty():
+		var tribe: String = _upgrade_due[0]
+		if Rules.upgrade_cost(tribe, tribe_level[tribe]) >= 0 and buy_upgrade(tribe) != "":
+			break
+		_upgrade_due.pop_front()
+
+
+## The stand-in players (the demo's digs and the experiments) dig only while that leaves the
+## digging power an upgrade they have ordered costs.
+func _player_may_dig() -> bool:
+	if not dig_power_on:
+		return true
+	var keep := 0
+	if upgrades_on and not _upgrade_due.is_empty():
+		keep = maxi(Rules.upgrade_cost(_upgrade_due[0], tribe_level[_upgrade_due[0]]), 0)
+	return dig_power - Eco.DIG_COST >= keep
+
+
+## How many of each tribe are alive at each level, as text: "moss L1:80 L2:12 | ant ...".
+func _level_census() -> String:
+	var by := {"moss": {}, "ant": {}, "t3": {}}
+	for s in mosses:
+		if s.alive:
+			by.moss[s.level] = int(by.moss.get(s.level, 0)) + 1
+	for a in ants:
+		if a.alive:
+			by.ant[a.level] = int(by.ant.get(a.level, 0)) + 1
+	for b in burrowers:
+		if b.alive:
+			by.t3[b.level] = int(by.t3.get(b.level, 0)) + 1
+	var out := ""
+	for tribe: String in Eco.TRIBES:
+		out += ("" if out == "" else " | ") + tribe
+		for level in range(1, Rules.level_max(tribe) + 1):
+			out += " L%d:%d" % [level, int(by[tribe].get(level, 0))]
+	return out
+
+
 func carried_total() -> int:
 	var sum := 0
 	for s in mosses:
 		sum += s.carried
 	for a in ants:
-		sum += a.carried
+		sum += a.carried + a.body
+	for n in nests:
+		sum += n.held()
+	for b in burrowers:
+		sum += b.carried
+	for d in dens:
+		sum += d.egg
 	return sum
 
 
@@ -617,7 +2727,7 @@ func collected_total() -> int:
 
 ## Everything the ledger can account for; equals initial_total when nothing is lost.
 func ledger_total() -> int:
-	return grid.soil_total() + carried_total() + collected_total() + grid.pool_total + repro_spent
+	return grid.soil_total() + carried_total() + collected_total() + grid.pool_total
 
 
 func count_alive(stage := -1) -> int:
@@ -633,7 +2743,15 @@ func count_alive(stage := -1) -> int:
 
 func sim_advance(delta: float) -> void:
 	sim_time += delta
-	while demo_on and _demo_i < _demo_steps.size() and sim_time >= _demo_steps[_demo_i][0]:
+	if _lord_want.x >= 0 and lord_cell.x < 0 and not lost and grid.is_open(_lord_want) and between_waves():
+		var why := place_lord(_lord_want)
+		if why != "":
+			print("[eco] --overlord=%d,%d: %s" % [_lord_want.x, _lord_want.y, why])
+			_lord_want = Vector2i(-1, -1)
+	while demo_on and _demo_i < _demo_steps.size() and sim_time >= _demo_steps[_demo_i][0] + _demo_hold:
+		if dig_power_on and not _player_may_dig():
+			_demo_hold += delta           # ECO-024: this dig waits for digging power, and the ones after it move back as far
+			break
 		do_dig(_demo_steps[_demo_i][1], true)
 		_demo_i += 1
 	for s in mosses.duplicate():
@@ -642,9 +2760,42 @@ func sim_advance(delta: float) -> void:
 		p.advance(delta)
 	for a in ants.duplicate():
 		a.advance(delta)
+	for n in nests.duplicate():
+		n.advance(delta)
+	for b in burrowers.duplicate():
+		b.advance(delta)
+	for d in dens.duplicate():
+		d.advance(delta)
+		if shared_dens and d.has_egg and d.hatch_left == 0.0:
+			_hatch_shared(d)
+	for h in heroes.duplicate():
+		h.advance(delta)
+	_skills_advance(delta)
+	if lord_carrier != null and lord_carrier.behind.x >= 0 and lord_carrier.behind != lord_cell and not lost:
+		lord_cell = lord_carrier.behind       # ECO-030: the overlord goes one cell behind his carrier
+		_lord_sync()
+	if lord_cell.x >= 0 and not lost:
+		_search_again_when_all_wait()
+	while _hero_i < _hero_plan.size() and sim_time >= _hero_plan[_hero_i][0]:
+		var who: int = _hero_plan[_hero_i][1]
+		if who < 0:
+			send_wave(-who)
+		else:
+			send_hero(who)
+		_hero_i += 1
+	while not _hero_queue.is_empty() and sim_time >= _hero_queue[0][0]:
+		var next: Array = _hero_queue.pop_front()
+		send_hero(next[1], next[2])
+	if upgrades_on:
+		_upgrade_tick()
+	while demo_on and _exp_put_i < _exp_put.size() and sim_time >= _exp_put[_exp_put_i][0]:
+		put_creature(_exp_put[_exp_put_i][1], _exp_put[_exp_put_i][2])
+		_exp_put_i += 1
 	# Mosss pass through each other; when two overlap, each leans to its own side so
 	# both stay readable. Purely visual.
 	for s in mosses:
+		if _warp > 1:
+			break                     # measuring run: nobody is watching
 		var want := 0.0
 		for o in mosses:
 			if o != s and o.alive and s.alive and not s.held and not o.held and s.fan <= 0.0 and s.pos.distance_to(o.pos) < 0.8:
@@ -653,13 +2804,254 @@ func sim_advance(delta: float) -> void:
 		s.lane = move_toward(s.lane, want, delta * 0.45)
 	soil.advance(delta)
 	fx.advance(delta)
+	if _exp_due("dig", exp_dig):
+		_exp_dig_once()
+	if _exp_due("rich", exp_dig_rich):
+		_exp_dig_rich_once()
+	if _exp_due("any", exp_dig_any):
+		_exp_dig_any_once()
+	if _exp_due("tend", exp_tend):
+		_exp_tend_once()
+	if _trace > 0.0 and sim_time >= _trace_next:
+		_trace_next += _trace
+		_print_trace()
+
+
+## Measuring only: true each time a repeating experiment with this period is due. Nothing
+## is due before the demo's own digs are done; the first turn comes one period after them.
+func _exp_due(key: String, period: float) -> bool:
+	if period <= 0.0 or not demo_on or _demo_i < _demo_steps.size():
+		return false
+	if dig_power_on and not _player_may_dig():
+		# ECO-024: no digging power to spend; the turn is put off, not saved up
+		if _exp_next.has(key):
+			_exp_next[key] = maxf(_exp_next[key], sim_time)
+		return false
+	if not _exp_next.has(key):
+		_exp_next[key] = sim_time + period
+		return false
+	if sim_time < _exp_next[key]:
+		return false
+	_exp_next[key] += period
+	return true
+
+
+## Measuring only: dig one soil cell that lengthens a tunnel (exactly one open neighbour),
+## one that holds nutrient when there is a choice.
+func _exp_dig_once() -> void:
+	var rich: Array[Vector2i] = []
+	var plain: Array[Vector2i] = []
+	for y in grid.rows:
+		for x in grid.cols:
+			var c := Vector2i(x, y)
+			if grid.can_dig(c) and _open_ways(c).size() == 1:
+				if grid.nutrient(c) > 0:
+					rich.append(c)
+				else:
+					plain.append(c)
+	var from := rich if not rich.is_empty() else plain
+	if not from.is_empty():
+		do_dig(from[_exp_rng.randi_range(0, from.size() - 1)], true)
+
+
+## Measuring only: dig the richest soil block beside a tunnel, if it holds enough to hatch
+## an ant unit or more.
+func _exp_dig_rich_once() -> void:
+	var best: Array[Vector2i] = []
+	var most := Eco.PREDATOR_SOIL_MIN
+	for y in grid.rows:
+		for x in grid.cols:
+			var c := Vector2i(x, y)
+			if not grid.can_dig(c) or grid.nutrient(c) < most:
+				continue
+			if grid.nutrient(c) > most:
+				most = grid.nutrient(c)
+				best.clear()
+			best.append(c)
+	if not best.is_empty():
+		var c := best[_exp_rng.randi_range(0, best.size() - 1)]
+		if _log:
+			print("[eco] t=%.2f (experiment) digging rich soil at %s holding %d" % [sim_time, c, grid.nutrient(c)])
+		do_dig(c, true)
+
+
+## Measuring only: the soil blocks a player could dig right now that hold lo..hi.
+func exp_diggable(lo: int, hi: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for y in grid.rows:
+		for x in grid.cols:
+			var c := Vector2i(x, y)
+			if grid.can_dig(c) and grid.nutrient(c) >= lo and grid.nutrient(c) <= hi:
+				out.append(c)
+	return out
+
+
+## Measuring only: the richest of these blocks (one at random among equals).
+func _exp_richest(cells: Array[Vector2i]) -> Vector2i:
+	var best: Array[Vector2i] = []
+	var most := -1
+	for c in cells:
+		if grid.nutrient(c) > most:
+			most = grid.nutrient(c)
+			best.clear()
+		if grid.nutrient(c) == most:
+			best.append(c)
+	return best[_exp_rng.randi_range(0, best.size() - 1)]
+
+
+func _exp_dig_logged(c: Vector2i, why: String) -> void:
+	var had: int = grid.nutrient(c)
+	if had > Eco.PREDATOR_SOIL_MAX:
+		exp_seen.dug_t3 += 1
+	elif had >= Eco.PREDATOR_SOIL_MIN:
+		exp_seen.dug_ant += 1
+	if _log:
+		print("[eco] t=%.2f (experiment, %s) digging soil at %s holding %d" % [sim_time, why, c, had])
+	do_dig(c, true)
+
+
+## Measuring only: a player who digs whatever would hatch something bigger than a moss,
+## without choosing: one block at random among those holding 10 or more.
+func _exp_dig_any_once() -> void:
+	exp_seen.turns += 1
+	var cells := exp_diggable(Eco.PREDATOR_SOIL_MIN, Eco.SOIL_NUTRIENT_MAX)
+	if not cells.is_empty():
+		_exp_dig_logged(cells[_exp_rng.randi_range(0, cells.size() - 1)], "any")
+
+
+## Measuring only: what a player who looks after the food chain digs next. They want
+## `per_t3` ant units for every tier-three creature, counting the one the next rich block
+## would add: short of that they dig ant soil ("ant"); with that many they dig the rich
+## soil ("t3"). They also want `per_ant` crawling mosses for every ant unit, counting the
+## new one (0: they do not look at the mosses): short of that they wait ("moss"). When the
+## soil they want is not there they leave the rest alone ("").
+static func exp_tend_wants(mosses: int, ant_units: int, tier3: int, per_ant: int, per_t3: int, ant_soil: bool, rich_soil: bool) -> String:
+	if ant_units >= per_t3 * (tier3 + 1):
+		return "t3" if rich_soil else ""
+	if per_ant > 0 and mosses < per_ant * (ant_units + 1):
+		return "moss"
+	return "ant" if ant_soil else ""
+
+
+func _exp_tend_once() -> void:
+	var ant_soil := exp_diggable(Eco.PREDATOR_SOIL_MIN, Eco.PREDATOR_SOIL_MAX)
+	var rich_soil := exp_diggable(Eco.PREDATOR_SOIL_MAX + 1, Eco.SOIL_NUTRIENT_MAX)
+	var want := exp_tend_wants(count_alive(), ants_alive(), burrowers_alive(), exp_tend_moss, exp_tend_ratio, not ant_soil.is_empty(), not rich_soil.is_empty())
+	exp_seen.turns += 1
+	if ants_alive() >= exp_tend_ratio * (burrowers_alive() + 1):
+		exp_seen.want_t3 += 1
+		exp_seen.no_rich_soil += 1 if rich_soil.is_empty() else 0
+	else:
+		exp_seen.want_ant += 1
+		if want == "moss":
+			exp_seen.wait_moss += 1
+		else:
+			exp_seen.no_ant_soil += 1 if ant_soil.is_empty() else 0
+	if want == "ant":
+		_exp_dig_logged(_exp_richest(ant_soil), "tend: short of ants")
+	elif want == "t3":
+		_exp_dig_logged(_exp_richest(rich_soil), "tend: enough ants")
+
+
+## Measuring only: where the nutrient is. "beside" = soil touching a tunnel (all a crawler
+## can reach), "near" = soil within 3 cells of a tunnel (all a flower can reach).
+func _print_trace() -> void:
+	var beside := 0
+	var near := 0
+	var open := 0
+	var rich := 0
+	var rich_cells := 0
+	var rich_beside := 0
+	var usable := 0
+	for y in grid.rows:
+		for x in grid.cols:
+			var c := Vector2i(x, y)
+			if grid.is_open(c):
+				open += 1
+				continue
+			var v: int = grid.nutrient(c)
+			if v <= 0:
+				continue
+			var touches := false
+			var close := false
+			for dy in range(-3, 4):
+				for dx in range(-3, 4):
+					if grid.is_open(c + Vector2i(dx, dy)):
+						close = true
+						if absi(dx) + absi(dy) == 1:
+							touches = true
+			beside += v if touches else 0
+			near += v if close else 0
+			if v >= Eco.PLANT_SKIPS_SOIL_FROM:
+				rich += v
+				rich_cells += 1
+				rich_beside += v if touches else 0
+			elif close:
+				usable += v
+	print("[trace+] t=%4.0f  soil cells holding %d or more: %d cells, %d nutrient (%d of it beside a tunnel); within 3 cells of a tunnel and under that: %d | diggable now: ant soil %d, richer %d" % [
+		sim_time, Eco.PLANT_SKIPS_SOIL_FROM, rich_cells, rich, rich_beside, usable,
+		exp_diggable(Eco.PREDATOR_SOIL_MIN, Eco.PREDATOR_SOIL_MAX).size(), exp_diggable(Eco.PREDATOR_SOIL_MAX + 1, Eco.SOIL_NUTRIENT_MAX).size()])
+	print("[trace] t=%4.0f  soil %3d (beside %3d, near %3d)  carried %3d  buds+flowers hold %3d  pool %3d | crawling %3d  buds %2d  flowers %2d  ants %d  nests %d  tier3 %d  hp %s | open cells %d  born %d | dens %d (kept %d)  eggs %d  away %s" % [
+		sim_time, grid.soil_total(), beside, near, carried_total(), collected_total(), grid.pool_total,
+		count_alive(), count_alive(Plant.Stage.BUD), count_alive(Plant.Stage.FLOWER), ants_alive(), nests.size(), burrowers_alive(), _burrower_hp(), open, counts.born_dug + counts.born_brood, dens.size(), dens_kept(), eggs(), _keepers_away()])
+	# ECO-018: the whole map by what a block would hatch, who holds the rest, and the tier-three
+	# creatures by what they are doing.
+	var cells := [0, 0, 0, 0]
+	var holds := [0, 0, 0, 0]
+	for y in grid.rows:
+		for x in grid.cols:
+			var c := Vector2i(x, y)
+			if not grid.is_soil(c):
+				continue
+			var v: int = grid.nutrient(c)
+			var k := 0 if v <= 0 else (1 if v <= Eco.SPAWN_MAX_SOIL_NUTRIENT else (2 if v <= Eco.PREDATOR_SOIL_MAX else 3))
+			cells[k] += 1
+			holds[k] += v
+	var by_moss := 0
+	for s in mosses:
+		by_moss += s.carried
+	var by_ants := 0
+	for a in ants:
+		by_ants += a.carried + a.body
+	var by_nests := 0
+	for n in nests:
+		by_nests += n.held()
+	var by_t3 := 0
+	var n_ready := 0
+	var n_hungry := 0
+	for b in burrowers:
+		by_t3 += b.carried
+		if b.alive:
+			n_ready += 1 if Rules.burrower_ready(b.fed, b.hp, b.carried) else 0
+			n_hungry += 1 if Rules.burrower_hungry(b.hp) else 0
+	var by_eggs := 0
+	for d in dens:
+		by_eggs += d.egg
+	print("[trace3] t=%4.0f  soil cells holding 0: %d | 1-9: %d cells %d | 10-16: %d cells %d | 17+: %d cells %d || held by mosses %d  plants %d  ants %d  nests %d  tier3 %d  eggs %d  pool %d || tier3 %d  ready %d  hungry %d | dug out %d  hatched %d  died %d  eggs laid %d  dens dug %d  opened %d" % [
+		sim_time, cells[0], cells[1], holds[1], cells[2], holds[2], cells[3], holds[3], by_moss, collected_total(), by_ants, by_nests, by_t3, by_eggs, grid.pool_total,
+		burrowers_alive(), n_ready, n_hungry, counts.born_burrower, counts.egg_hatched, counts.burrower_died, counts.egg_laid, counts.den_dug, counts.den_breached]
+		+ " | young out %d  eaten %d  safe %d" % [counts.young_out, counts.eaten_young, counts.young_safe])
+	if counts.hero_in > 0 or not _hero_plan.is_empty():
+		var hp_text := ""
+		for h in heroes:
+			if h.present:
+				hp_text += "%d/%d " % [h.hp, h.hp_max]
+		print("[traceH] t=%4.0f  heroes in the map %d  hp %s| came %d  fell %d  left %d | slain: mosses %d  ant units %d  ants %d  tier3 %d | tier3 strikes %d | brought in %d | hurt by %s" % [
+			sim_time, heroes_present(), hp_text if hp_text != "" else "- ", counts.hero_in, counts.hero_fell, counts.hero_left, counts.slain_moss, counts.slain_ant_units, counts.slain_ants, counts.slain_t3, counts.t3_strikes, hero_brought, hero_damage])
+	if dig_power_on or upgrades_on:
+		print("[traceD] t=%4.0f  digging power %d (on %s, start %d) | dug %d  refused %d  earned %d  waves over %d | levels %s  upgrades %d  spent on them %d  due %s | alive by level: %s" % [
+			sim_time, dig_power if dig_power_on else -1, dig_power_on, dig_power_start, dig_stats.dug, dig_stats.refused, dig_stats.earned, dig_stats.waves_over,
+			tribe_level, dig_stats.upgrades, dig_stats.spent_on_upgrades, _upgrade_due, _level_census()])
 
 
 func _process(delta: float) -> void:
 	if _selftest:
 		return
-	if not paused:
-		sim_advance(delta * (FAST if fast else 1.0))
+	if not paused and settling == 0 and not lost:
+		for i in _warp:
+			if settling != 0 or lost:
+				break                     # ECO-025: a wave has just ended; the settlement screen is up (ECO-030: or the run is lost)
+			sim_advance(delta * (FAST if fast else 1.0))
 	var pan := Vector2.ZERO
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
 		pan.x -= 1.0
@@ -676,14 +3068,35 @@ func _process(delta: float) -> void:
 		_notice_t -= delta
 		if _notice_t <= 0.0:
 			_notice.text = ""
-	_stats.text = "土壤 %d · 携带 %d · 苞花累计 %d · 漂浮池 %d · 繁殖消耗 %d · 合计 %d / 初始 %d      爬行 %d · 花苞 %d · 花 %d · 蚂蚁 %d 队 %d 只      %s%s" % [
-		grid.soil_total(), carried_total(), collected_total(), grid.pool_total, repro_spent,
-		ledger_total(), initial_total, count_alive(), count_alive(Plant.Stage.BUD), count_alive(Plant.Stage.FLOWER), ants_alive(), ant_heads(),
+	_stats.text = "土壤 %d · 携带 %d · 苞花累计 %d · 漂浮池 %d · 合计 %d / 初始 %d      爬行 %d · 花苞 %d · 花 %d · 蚂蚁 %d 队 %d 只 · 巢 %d · 三级 %d · 窝 %d（蛋 %d）%s      %s%s" % [
+		grid.soil_total(), carried_total(), collected_total(), grid.pool_total,
+		ledger_total(), initial_total, count_alive(), count_alive(Plant.Stage.BUD), count_alive(Plant.Stage.FLOWER), ants_alive(), ant_heads(), nests.size(), burrowers_alive(), dens.size(), eggs(),
+		"" if counts.hero_in == 0 else " · 勇者 %d（来过 %d，倒下 %d，离开 %d）" % [heroes_present(), counts.hero_in, counts.hero_fell, counts.hero_left],
 		"快进 ×4" if fast else "速度 ×1", "    已暂停" if paused else ""]
+	if dig_power_on or upgrades_on:
+		_refresh_title()
 	if show_grid:
 		_debug.queue_redraw()
 	if _quit_after >= 0.0 and sim_time >= _quit_after:
-		print("[eco] t=%.1f ledger %d / %d  soil %d  pool %d  spent %d  alive %d crawling, %d buds, %d flowers, %d ant units (%d ants)  counts %s" % [sim_time, ledger_total(), initial_total, grid.soil_total(), grid.pool_total, repro_spent, count_alive(), count_alive(Plant.Stage.BUD), count_alive(Plant.Stage.FLOWER), ants_alive(), ant_heads(), counts])
+		print("[eco] t=%.1f ledger %d / %d  soil %d  pool %d  alive %d crawling, %d buds, %d flowers, %d ant units (%d ants), %d nests  counts %s" % [sim_time, ledger_total(), initial_total, grid.soil_total(), grid.pool_total, count_alive(), count_alive(Plant.Stage.BUD), count_alive(Plant.Stage.FLOWER), ants_alive(), ant_heads(), nests.size(), counts])
+		for n in nests:
+			print("[eco] nest %d at %s: store %d, mother %s, %d units, %d fungus cells, brought in %d, age %.0f s" % [n.uid, n.cell, n.store, n.has_mother, n.workers_alive(), n.fungus.size(), n.hauled, n.age])
+		for d in dens:
+			var egg_text := "no egg"
+			if d.has_egg:
+				egg_text = "egg holding %d, hatches in %.0f s" % [d.egg, d.hatch_left] if d.hatch_left >= 0.0 else "egg %d/%d" % [d.egg, Eco.BURROWER_EGG_FULL]
+			print("[eco] den %d at %s: %s, %s, age %.0f s" % [d.uid, d.cell, "shared" if shared_dens else ("kept by %d" % d.keeper.uid if d.keeper != null else "empty"), egg_text, d.age])
+		if exp_dig_any > 0.0 or exp_tend > 0.0:
+			print("[eco] experiment player %s" % [exp_seen])
+		if counts.hero_in > 0:
+			print("[eco] heroes: came %d, fell %d, left %d, still in %d | brought in %d | hurt by %s" % [counts.hero_in, counts.hero_fell, counts.hero_left, heroes_present(), hero_brought, hero_damage])
+		if not skill_counts.is_empty():
+			print("[eco] skills used: %s" % [skill_counts])
+		if lord_cell.x >= 0 or lost:
+			print("[eco] overlord: %s" % ("carried out, the run is lost" if lost else ("on %s, carried by hero %d" % [lord_cell, lord_carrier.uid] if lord_carrier != null else "on %s" % lord_cell)))
+		if dig_power_on or upgrades_on:
+			print("[eco] digging power: on %s, start %d, left %d | %s | levels %s | bought %s | still due %s | alive by level: %s" % [
+				dig_power_on, dig_power_start, dig_power if dig_power_on else -1, dig_stats, tribe_level, upgrade_log, _upgrade_due, _level_census()])
 		if _stats_on:
 			_print_soil_stats()
 		get_tree().quit()
@@ -700,7 +3113,11 @@ func _process(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		if event.button_index == MOUSE_BUTTON_LEFT and event.pressed and lost:
+			_say("魔王被带走了，这一局已经输了：按 [R] 重来")
+		elif event.button_index == MOUSE_BUTTON_LEFT and event.pressed and settling != 0:
+			_say("升级画面开着：先按 Enter 或空格继续（继续以后结算）")
+		elif event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 			do_dig(Spec.cell_of(_world.get_local_mouse_position() / Spec.CELL_PX))
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			_drag = event.pressed
@@ -711,6 +3128,20 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and _drag:
 		_camera.position -= event.relative / _camera.zoom.x
 		_clamp_camera()
+	elif event is InputEventKey and event.pressed and not event.echo and settling != 0:
+		# ECO-025: on the settlement screen only these keys do anything
+		match event.keycode:
+			KEY_Q: _buy_by_key("moss")
+			KEY_E: _buy_by_key("ant")
+			KEY_C: _buy_by_key("t3")
+			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: _end_settlement()
+			KEY_ESCAPE: get_tree().quit()
+	elif event is InputEventKey and event.pressed and not event.echo and lost:
+		# ECO-030: the run is lost; only these keys do anything
+		match event.keycode:
+			KEY_R: do_reset()
+			KEY_N: new_map()
+			KEY_ESCAPE: get_tree().quit()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_SPACE: start_demo()
@@ -724,6 +3155,61 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_Z:
 				view = (view + 1) % VIEW_ZOOM.size()
 				_apply_view()
+			KEY_J:
+				shared_dens = not shared_dens
+				_debug.queue_redraw()
+				_say("三级魔物：窝是共用的，要下蛋才掏，蛋自己孵（第三次试验）" if shared_dens else "三级魔物：各有各的窝，蛋要亲代喂大（前两次试验；窝里现有的蛋没有了，养分回到周围的土）")
+			KEY_H:
+				if shared_dens:
+					young_out = not young_out
+					_say("三级魔物：幼体孵出时钻到通道里，走一段再钻进土；这段时间饿着的蚂蚁会咬它（第四次试验）" if young_out else "三级魔物：幼体直接在窝门那块土里出生（第三次试验）")
+				else:
+					_say("各有各的窝时幼体在土里出生；先按 J 回到窝共用")
+			KEY_K:
+				if shared_dens:
+					_say("窝共用的时候没有守窝这回事；先按 J 回到前两次试验")
+				else:
+					stay_by_den = not stay_by_den
+					_debug.queue_redraw()
+					_say("三级魔物：有窝后守在窝门 %d 格以内（第一次试验）" % Eco.BURROWER_DEN_RANGE if stay_by_den else "三级魔物：有窝后照样到处走，只在要下蛋、要喂蛋时回窝（第二次试验）")
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0, KEY_MINUS:
+				var w: int = 11 if event.keycode == KEY_MINUS else (10 if event.keycode == KEY_0 else event.keycode - KEY_1 + 1)
+				if send_wave(w) > 0:
+					var who := ""
+					for k: int in Eco.HERO_WAVES[w - 1]:
+						var spec: Dictionary = Eco.HERO_KINDS[k]
+						who += "  %s（%s）生命 %d 攻击 %d 防御 %d" % [spec.name, spec.job, spec.hp, spec.atk, spec.def]
+					_say("原作二代 %s（第几关-第几波）的勇者从入口进来：%s" % [Eco.HERO_WAVE_NAMES[w - 1], who])
+				else:
+					_say("还没有入口：先挖开通道")
+			KEY_M:
+				fight_mode = (fight_mode + 1) % 4
+				_refresh_view_label()
+				_say(["勇者和魔物：身旁的都打（草案；苔每只都还手）", "勇者和魔物：只打挡路的（勇者只为挡在前面那一格的魔物停下，苔只在勇者挡了它的路时才打）", "勇者和苔：互不理会，勇者直接走过去", "勇者和魔物：原作的打法（身旁的都打；看得见、又打得穿自己防御的会追过去；苔只打挡了它路的勇者）"][fight_mode])
+			KEY_I:
+				hero_skills = not hero_skills
+				_refresh_view_label()
+				_say("勇者的鬥志和技能：%s；对之后进来的勇者生效（只在原作规则下有）" % ("开（鬥志、MP、九种技能，魔法师放魔法弹）" if hero_skills else "关（回到没有技能的样子）"))
+			KEY_O:
+				hero_orig = not hero_orig
+				_refresh_view_label()
+				_say("勇者的规则：原作代码的（速度按各人的帧数、伤害 攻击 − 防御 ＋ 1、一波的人共用探路的图、倒下时养分一半回土）；对之后进来的勇者生效" if hero_orig else "勇者的规则：改之前的（1 秒一格、伤害 ＋ 2、各记各的路、养分全部回土）；对之后进来的勇者生效")
+			KEY_L:
+				dig_power_on = not dig_power_on
+				if dig_power_on:
+					dig_power = dig_power_start
+					dig_stats.dug = 0
+					dig_stats.earned = 0
+				_say("挖掘力：开。开局 %d 点，挖一格花 %d 点，花完不能挖；每一波勇者打完按原作二代的算式结算（剩下的 × 1.2 ＋ 军力奖励 ＋ 时间奖励）" % [dig_power_start, Eco.DIG_COST] if dig_power_on else "挖掘力：关。想挖多少挖多少（升级不花钱）")
+			KEY_U:
+				upgrades_on = not upgrades_on
+				_say("升级：开。一波勇者打完时游戏暂停、出升级画面（继续以后才结算），在那里按 [Q] [E] [C] 给苔、蚂蚁、三级魔物换下一种；只影响之后出生的（试验）" if upgrades_on else "升级：关。之后出生的都是第一种；已经出生的不变")
+			KEY_Q: _buy_by_key("moss")
+			KEY_E: _buy_by_key("ant")
+			KEY_C: _buy_by_key("t3")
+			KEY_T: _put_at_mouse("t3")
+			KEY_Y: _put_at_mouse("ant")
+			KEY_B: _lord_at_mouse()
 			KEY_ESCAPE: get_tree().quit()
 
 
@@ -744,8 +3230,38 @@ func _apply_view() -> void:
 	if VIEW_ZOOM[view] == 0.0:
 		_camera.position = Vector2(grid.cols, grid.rows) * 0.5 * Spec.CELL_PX + Vector2(0, (HUD_BOTTOM - HUD_TOP) * 0.5 / z)
 	_clamp_camera()
-	_view_label.text = "视图：%s  [Z / 滚轮]    地图 %d×%d%s" % [VIEW_NAME[view], grid.cols, grid.rows,
-		"  种子 %d [N 换图]" % map_seed if map_kind == "gen" else "（固定测试图）"]
+	_refresh_view_label()
+
+
+## The line under the stats: the view, the map, and which of the two den trials is running.
+func _refresh_view_label() -> void:
+	if _view_label == null or grid == null:
+		return
+	_view_label.text = "视图：%s  [Z / 滚轮]    地图 %d×%d%s    三级魔物：%s    勇者：[1]–[9][0][-] 放原作二代前三关的各波，%s [M]" % [VIEW_NAME[view], grid.cols, grid.rows,
+		"  种子 %d [N 换图]" % map_seed if map_kind == "gen" else "（固定测试图）",
+		("窝共用，%s  [J、H 切换]" % ("幼体出土、蚂蚁会咬" if young_out else "幼体在土里出生")) if shared_dens else ("各有各的窝，%s  [J、K 切换]" % ("守在窝附近" if stay_by_den else "不守窝")),
+		["身旁的都打", "只打挡路的", "苔不参战", "原作的打法"][fight_mode] + ("" if hero_orig else "（旧规则 [O]）") + ("" if hero_skills or not hero_orig else "（无技能 [I]）")]
+	_refresh_title()
+
+
+## The top line. With ECO-024's switches off: the scene's title and the two keys.
+func _refresh_title() -> void:
+	if _title == null:
+		return
+	if not dig_power_on and not upgrades_on:
+		_title.add_theme_font_size_override("font_size", 16)
+		_title.text = "苔与蚂蚁 · 生态循环试验：苔出生、搬运、结苞、开花、繁殖；蚂蚁吃苔、花苞和花      试验：[L] 挖掘力  [U] 升级"
+		return
+	_title.add_theme_font_size_override("font_size", 14)
+	var text := "挖掘力 %d（开局 %d，挖掉 %d，各波补了 %d）[L 关]" % [dig_power, dig_power_start, dig_stats.dug, dig_stats.earned] if dig_power_on else "挖掘力：不限 [L 开]"
+	if upgrades_on:
+		text += "      升级 [U 关]："
+		for tribe: String in Eco.TRIBES:
+			text += "%s  " % Eco.SPECIES_NAMES[tribe][tribe_level[tribe] - 1]
+		text += "（一波打完时在升级画面里换下一种）"
+	else:
+		text += "      升级：关 [U 开]"
+	_title.text = text
 
 
 ## Wheel: step between 48, 64 and 83 px per cell (and the whole-map view below 48).
@@ -800,15 +3316,41 @@ func _build_hud() -> void:
 		bar.color = Color(0.06, 0.04, 0.07, 0.86)
 		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hud.add_child(bar)
-	hud.add_child(_caption("苔与蚂蚁 · 生态循环试验：苔出生、搬运、结苞、开花、繁殖；蚂蚁吃苔、花苞和花", Vector2(0, 4), Vector2(1280, 24), 16))
+	_title = _caption("", Vector2(0, 4), Vector2(1280, 24), 16)
+	hud.add_child(_title)
 	_view_label = _caption("", Vector2(0, 640), Vector2(1280, 20), 13, grey)
 	hud.add_child(_view_label)
 	_stats = _caption("", Vector2(0, 618), Vector2(1280, 22), 14)
 	hud.add_child(_stats)
 	_notice = _caption("", Vector2(0, 662), Vector2(1280, 22), 15, Color(1.0, 0.92, 0.6))
 	hud.add_child(_notice)
-	hud.add_child(_caption("左键挖土（苔越满养分越多，金纹 = 10 以上，挖开出蚂蚁）  右键拖动或 WASD 平移  [Space] 演示  [R] 重置  [N] 换图  [F] 快进  [P] 暂停  [G] 数值  [Z] 尺寸  [Esc] 退出",
+	# ECO-025: the settlement screen, a plain panel for now (no art yet)
+	_settle_panel = ColorRect.new()
+	_settle_panel.position = Vector2(110, 168)
+	_settle_panel.size = Vector2(1060, 288)        # ECO-028: one more line, the time bonus
+	_settle_panel.color = Color(0.06, 0.04, 0.07, 0.93)
+	_settle_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_settle_panel.visible = false
+	hud.add_child(_settle_panel)
+	_settle_label = _caption("", Vector2(24, 16), Vector2(1012, 256), 15)
+	_settle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_settle_panel.add_child(_settle_label)
+	# ECO-030: the run is lost
+	_lose_panel = ColorRect.new()
+	_lose_panel.position = Vector2(340, 250)
+	_lose_panel.size = Vector2(600, 128)
+	_lose_panel.color = Color(0.1, 0.03, 0.05, 0.94)
+	_lose_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lose_panel.visible = false
+	hud.add_child(_lose_panel)
+	_lose_panel.add_child(_caption("魔王被带走了\n\n勇者把魔王扛回了入口，这一局输了。\n[R] 重来    [N] 换图    [Esc] 退出", Vector2(20, 14), Vector2(560, 100), 16))
+	hud.add_child(_caption("左键挖土（苔越满养分越多，金纹 = 10 以上，挖开出蚂蚁）  右键拖动或 WASD 平移  [Space] 演示  [R] 重置  [N] 换图  [T][Y] 试放三级/蚂蚁  [B] 放魔王  [I] 技能  [F] 快进  [P] 暂停  [G] 数值  [Z] 尺寸  [Esc] 退出",
 		Vector2(0, 690), Vector2(1280, 22), 13, grey))
+
+
+## For the numbers view: which species, on a creature that is not of its tribe's first.
+func _level_text(t: Node2D) -> String:
+	return "" if t.level <= 1 else " %d型" % t.level
 
 
 func _draw_debug() -> void:
@@ -827,7 +3369,7 @@ func _draw_debug() -> void:
 		# Logical footprint (one cell) and what it carries / how many moves since the last check.
 		_debug.draw_rect(Rect2(Vector2(s.cell) * u, Vector2(u, u)), Color(0.45, 0.9, 1.0, 0.9), false, 1.5)
 		var at: Vector2 = s.position + Vector2(-18, -24)
-		var text := "HP%d 养%d 步%d" % [s.hp, s.carried, s.moves_since_ecology]
+		var text := "HP%d 养%d 步%d%s" % [s.hp, s.carried, s.moves_since_ecology, _level_text(s)]
 		_debug.draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color(0, 0, 0, 0.9))
 		_debug.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.7, 0.95, 1.0))
 	for a in ants:
@@ -835,9 +3377,42 @@ func _draw_debug() -> void:
 			continue
 		_debug.draw_rect(Rect2(Vector2(a.cell) * u + Vector2(2, 2), Vector2(u - 4, u - 4)), Color(1.0, 0.7, 0.3, 0.9), false, 1.5)
 		var at: Vector2 = a.position + Vector2(-26, -30)
-		var text := "蚁%d只 HP%d 养%d" % [a.members, a.hp, a.carried]
+		var text := "%s%d只 HP%d 养%d%s%s" % ["工" if a.nest != null else "蚁", a.members, a.hp, a.carried, " 回巢" if a.homing else "", _level_text(a)]
 		_debug.draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color(0, 0, 0, 0.9))
 		_debug.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.85, 0.55))
+	for n in nests:
+		_debug.draw_rect(Rect2(Vector2(n.cell) * u + Vector2(1, 1), Vector2(u - 2, u - 2)), Color(0.87, 0.83, 0.92, 0.95), false, 2.0)
+		var at := Vector2(n.cell) * u + Vector2(4, 30)
+		var text := "巢 存%d%s 工%d 菌%d" % [n.store, " 母" if n.has_mother else "", n.workers_alive(), n.fungus.size()]
+		_debug.draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color(0, 0, 0, 0.9))
+		_debug.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.93, 0.9, 1.0))
+	for t in burrowers:
+		if not t.alive:
+			continue
+		_debug.draw_rect(Rect2(Vector2(t.cell) * u + Vector2(4, 4), Vector2(u - 8, u - 8)), Color(0.8, 0.65, 1.0, 0.9), false, 1.5)
+		var at := Vector2(t.cell) * u + Vector2(4, 44)
+		var text := "三级 HP%d 养%d %s%s" % [t.hp, t.carried, ["发懵", "走", "钻入", "土里", "探头", "咬", "钻出", "困住", "", "掏窝", "下蛋", "被蚂蚁咬住", "突袭", "对打", "探头咬"][t.phase],
+			" 有窝" if t.den != null else (" 幼体" if t.young else (" 要下蛋" if shared_dens and breeding and Rules.burrower_ready(t.fed, t.hp, t.carried) else ""))]
+		text += _level_text(t)
+		_debug.draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color(0, 0, 0, 0.9))
+		_debug.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.85, 0.78, 1.0))
+	for d in dens:
+		_debug.draw_rect(Rect2(Vector2(d.cell) * u + Vector2(2, 2), Vector2(u - 4, u - 4)), Color(0.93, 0.89, 0.81, 0.95), false, 1.5)
+		var at := Vector2(d.cell) * u + Vector2(4, 16)
+		var text := "窝 %s%s" % ["有主" if d.keeper != null else "空", " 蛋%d/%d" % [d.egg, Eco.BURROWER_EGG_FULL] if d.has_egg else ""]
+		if shared_dens:
+			text = "窝 蛋%d 还有%d秒" % [d.egg, ceili(d.hatch_left)] if d.has_egg else "窝 空"
+		_debug.draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color(0, 0, 0, 0.9))
+		_debug.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.96, 0.93, 0.85))
+		if d.keeper != null and stay_by_den:
+			# the stretch of wall its keeper stays on
+			var field: Dictionary = Rules.den_field(d.cell, grid)
+			for c: Vector2i in field:
+				if int(field[c]) <= Eco.BURROWER_DEN_RANGE:
+					_debug.draw_rect(Rect2(Vector2(c) * u + Vector2(7, 7), Vector2(u - 14, u - 14)), Color(0.8, 0.65, 1.0, 0.45), false, 1.0)
+		elif d.keeper != null:
+			# it roams: a line to wherever its keeper is now
+			_debug.draw_dashed_line(Spec.center(d.cell) * u, d.keeper.position, Color(0.8, 0.65, 1.0, 0.7), 2.0, 8.0)
 	for p in plants:
 		if not p.alive:
 			continue
@@ -846,3 +3421,14 @@ func _draw_debug() -> void:
 		var text := "%s HP%d 累%d" % ["苞" if p.stage == Plant.Stage.BUD else "花", p.hp, p.collected]
 		_debug.draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color(0, 0, 0, 0.9))
 		_debug.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.8, 0.92))
+	for h in heroes:
+		if not h.present:
+			continue
+		# what it has looked at so far, and where it stands
+		for c: Vector2i in h.seen:
+			_debug.draw_rect(Rect2(Vector2(c) * u + Vector2(26, 26), Vector2(u - 52, u - 52)), Color(0.91, 0.93, 0.95, 0.55))
+		_debug.draw_rect(Rect2(Vector2(h.cell) * u + Vector2(1, 1), Vector2(u - 2, u - 2)), Color(0.91, 0.93, 0.95, 0.95), false, 2.0)
+		var at: Vector2 = h.position + Vector2(-30, -44)
+		var text := "勇者（%s）HP%d/%d 攻%d 防%d 看过%d格 击杀%d" % [Eco.HERO_KINDS[h.kind].name, h.hp, h.hp_max, h.atk, h.def, h.seen.size(), h.kills]
+		_debug.draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color(0, 0, 0, 0.9))
+		_debug.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.93, 0.95, 1.0))

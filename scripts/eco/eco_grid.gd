@@ -2,6 +2,13 @@ extends "res://scripts/burrow/burrow_grid.gd"
 ## The burrow grid plus one integer of nutrient per soil cell, and the floating pool ledger.
 ## Only soil holds nutrient: digging a cell takes its nutrient out (the caller decides
 ## where it goes). Knows nothing about pixels or drawing.
+##
+## ECO-016: a soil cell can be hollowed out into a den. A den is neither soil nor open:
+## it holds no nutrient, nothing can be put into it, it cannot be dug and nobody walks into
+## it. `kind` still says SOIL for it, so the shared map script draws the block as soil and
+## the den's own node draws the hollow on top.
+
+const Eco := preload("res://scripts/eco/eco_spec.gd")
 
 signal nutrient_changed(cell: Vector2i, old_value: int, new_value: int)
 
@@ -12,6 +19,8 @@ var _nutrient_initial := PackedInt32Array()
 ## never taken out again in this slice.
 var pool_total := 0
 var pool_entries: Array[Dictionary] = []
+
+var _dens := {}                     ## Vector2i -> true: cells that are dens (ECO-016)
 
 
 func load_nutrient(lines: Array[String]) -> void:
@@ -36,6 +45,7 @@ func reset() -> void:
 	_nutrient = _nutrient_initial.duplicate()
 	pool_total = 0
 	pool_entries.clear()
+	_dens.clear()
 	super.reset()
 
 
@@ -44,7 +54,37 @@ func nutrient(c: Vector2i) -> int:
 
 
 func is_soil(c: Vector2i) -> bool:
-	return kind(c) == Spec.SOIL
+	return kind(c) == Spec.SOIL and not _dens.has(c)
+
+
+func is_den(c: Vector2i) -> bool:
+	return _dens.has(c)
+
+
+func can_dig(c: Vector2i) -> bool:
+	return not _dens.has(c) and super.can_dig(c)
+
+
+## Hollow a soil block out into a den and return the nutrient that was in it (the caller
+## decides where it goes); -1 if the cell is not soil.
+func make_den(c: Vector2i) -> int:
+	if not is_soil(c):
+		return -1
+	var i := c.y * cols + c.x
+	var had := _nutrient[i]
+	_nutrient[i] = 0
+	_dens[c] = true
+	cell_changed.emit(c)
+	return had
+
+
+## A den that has come to touch a tunnel is just one more open cell.
+func open_den(c: Vector2i) -> void:
+	if not _dens.has(c):
+		return
+	_dens.erase(c)
+	_cells[c.y * cols + c.x] = Spec.OPEN
+	cell_changed.emit(c)
 
 
 ## Soil a moss can trade with: it must already hold nutrient.
@@ -52,6 +92,12 @@ func has_nutrient(c: Vector2i) -> bool:
 	return is_soil(c) and nutrient(c) > 0
 
 
+## How much more a soil block can take before it is full. 0 for anything that is not soil.
+func room(c: Vector2i) -> int:
+	return maxi(Eco.SOIL_NUTRIENT_MAX - nutrient(c), 0) if is_soil(c) else 0
+
+
+## Callers putting nutrient in must stay within `room`: nothing is dropped here.
 func add_nutrient(c: Vector2i, amount: int) -> void:
 	if amount == 0 or not is_soil(c):
 		return
