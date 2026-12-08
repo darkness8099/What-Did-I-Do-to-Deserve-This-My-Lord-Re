@@ -1,0 +1,264 @@
+spritekiln: 1
+name: hero_base
+extends: humanoid
+view: topdown
+size: 160       # the frame is much wider than the 64-pixel cell: a blow reaches into the cell in front, a fall lies across
+directions: [e, s, w, n]
+palette: gothic
+camera: {pitch: 0, scale: 0.0288, center: [0, 1.04, 0]}   # standing, about 57 px tall: floor to ceiling of a cell
+shadow: null
+snap: [root, torso_rot]      # their movement is rounded to whole pixels, so small bobs do not make the sprite boil
+remove: [use.sword]
+
+# The shared body of the heroes, side view, one per cell (standing, floor to ceiling of it).
+# Built the way the original game's units are (measured 2026-12-07): the head as it is, a broad trunk, legs only a
+# few pixels long with the feet apart; what a hero carries may reach past the cell, and a blow reaches well into
+# the cell in front. A job spec extends this one and adds its colours, headwear and weapon.
+brief:
+  summary: A small stout adventurer about two heads tall. Big head, a broad trunk, very short legs, a tunic with a skirt.
+  head: Short hair with a fringe, round soft jaw, two tall dark eyes, no nose.
+  must_keep: [big head, broad trunk, very short legs with the feet apart, tunic in the job's colour]
+
+ramps:
+  tunic:   ["#0e1430", "#1d2f66", "#2c4f9e", "#3f76cf", "#6aa5ea", "#a8d2fb"]
+  pants:   ["#1a1410", "#3a2e24", "#5c4a38", "#806850", "#a48a6c"]
+  skin:    ["#3a1c18", "#7a4636", "#b0705a", "#dc9f7e", "#f4c8a4", "#ffe6cc"]
+  hair:    ["#24120c", "#4a2814", "#7a4420", "#a8682e", "#d09848"]
+  leather: ["#1f1410", "#4a3326", "#7a5a40", "#a8875e", "#d2b98a"]
+
+materials:
+  skin:    {ramp: skin, gamma: 0.75}
+  cloth:   {ramp: tunic}
+  pants:   {ramp: pants}
+  hair:    {ramp: hair}
+  leather: {ramp: leather, bands: [1, 3]}
+  ink:     {ramp: pants, emissive: true, band: 0, outline: false}
+
+channels:
+  hand_L: [0.38, 0.05, 0.05]
+  foot_L: [0.16, 0, 0.02]
+  lean: 0.03
+  weapon_pitch: 0        # extra lean of the weapon in the fist (a job's weapon kit takes it as its `pitch`)
+  fsmear_w: 0            # the trail of a blow up or down: it lies flat against the view from the front or the back
+  fsmear_a0: 0
+  fsmear_a1: 0
+  fsmear_r: 1
+  fsmear_x: 0
+  fsmear_y: 0.6
+  fsmear_d: 0
+  fsmear_fade: 1
+
+bones:
+  torso_rot: {parent: root, pos: "[0, 0.30 + bob, 0]", rot: "[lean, twist, roll]"}
+  pelvis:    {parent: torso_rot, scale: "[1.5/sqrt(squash), 1.2*squash, 1.15/sqrt(squash)]"}   # the broad trunk
+  headbase:  {parent: pelvis, pos: [0, 0.44, 0.01], inherit_rot: false, inherit_scale: false,
+              rot: "[lean*0.5, twist, roll]"}
+  head:      {parent: headbase, rot: "[head_pitch, head_yaw, 0]", scale: 1.85}
+  shoulder_L: {parent: pelvis, pos: [0.20, 0.33, 0.0]}
+  hip_L:      {parent: pelvis, pos: [0.09, -0.02, 0.0]}
+  fxv:        {parent: root, rot: [0, 0, 1.5708]}      # stands the trail of a blow upright: a chop from overhead
+  fxf:        {parent: root, rot: [-1.5708, 0, 0]}     # lays a trail flat against the view from the front or the back
+
+use:
+  - {kit: head, at: head, with: {width: 1.05, jaw: 0.2, chin: 0.2, nose: 0, ears: 0}}
+  - {kit: hair, at: head, with: {fringe: 0.7, part: 0.3, locks: 0.6, length: 0.0, volume: 1.0}}
+
+ik:
+  arm_L: {start: shoulder_L, space: torso_rot, target: hand_L, lengths: [0.20, 0.19],
+          pole: [0.3, 0.0, -1.0], pole_space: torso_rot, up: [0, 0, 1], joint: elbow_L, end: wrist_L}
+  leg_L: {start: hip_L, space: root, target: "foot_L + [0, 0.08, -0.02]", lengths: [0.14, 0.14],
+          pole: [0.1, 0, 1.0], pole_space: legyaw, joint: knee_L, end: ankle_L}
+
+parts:
+  torso:
+    prims:
+      - ellipsoid: {c: [0, 0.03, 0], r: [0.17, 0.11, 0.13]}
+      - ellipsoid: {c: [0, 0.17, 0.0], r: [0.17, 0.13, 0.125]}
+      - ellipsoid: {c: [0, 0.31, 0.0], r: [0.20, 0.11, 0.13]}
+  coat:
+    prims:
+      - cone: {a: [0, 0.05, -0.01], b: [0, -0.17, -0.01], r: [0.17, 0.205]}
+    cut:
+      - cone: {a: [0, -0.08, 0.18], b: [0, -0.30, 0.26], r: [0.04, 0.10]}
+  belt:
+    prims:
+      - cylinder: {a: [0, 0.06, 0], b: [0, 0.105, 0], r: 0.18}
+  neck:
+    prims:
+      - cone: {a: [0, 0.38, 0], b: [0, 0.45, 0.01], r: [0.06, 0.06]}
+  arm_L:
+    prims:
+      - sphere: {c: "@shoulder_L", r: 0.085}
+      - cone: {a: "@shoulder_L", b: "@elbow_L", r: [0.085, 0.085]}
+      - cone: {a: "@elbow_L", b: "@wrist_L", r: [0.085, 0.085]}
+  hand_L:
+    prims:
+      - sphere: {c: [0, 0, 0.03], r: 0.078}
+  leg_L:
+    material: pants
+    prims:
+      - cone: {a: "@hip_L", b: "@knee_L", r: [0.115, 0.115]}
+      - cone: {a: "@knee_L", b: "@ankle_L", r: [0.115, 0.115]}
+  boot_L:
+    prims:
+      - cone: {a: [0, 0.09, 0], b: [0, -0.02, 0.0], r: [0.10, 0.10]}
+      - ellipsoid: {c: [0, -0.04, 0.04], r: [0.10, 0.055, 0.125]}
+  smear:           # the trail of a blow, upright: angle 0 points ahead, a quarter turn points straight up
+    space: fxv
+    prims:
+      - arc: {c: "[smear_y, 0, smear_z]", r: smear_r, a0: smear_a0, a1: smear_a1, width: smear_w, fade: smear_fade, dip: 0.0}
+  fsmear:          # the trail of a blow up or down, seen from the front or the back: angle 0 points straight up
+    when: "fsmear_w > 0"
+    materials: [fx_tail, fx_mid, fx_core]
+    space: fxf
+    prims:
+      - arc: {c: "[fsmear_x, fsmear_d, fsmear_y]", r: fsmear_r, a0: fsmear_a0, a1: fsmear_a1, width: fsmear_w, fade: fsmear_fade, dip: 0.0}
+
+animations:
+  idle:
+    frames: 6
+    ms: 150
+    channels:
+      bob: "0.02*sin(p)"
+      squash: "1 + 0.02*sin(p)"
+      head_pitch: "-0.04*sin(p - 0.5)"
+      hand_L: "[0.38, 0.05 + 0.015*sin(p - 0.6), 0.05]"
+      hand_R: "[0.37, 0.085 + 0.015*sin(p - 0.6), 0.12]"
+      coat: "0.15*sin(p - 1.0)"
+  # A trot on short legs. One turn of the clip carries the body HALF A CELL (32 px = 0.92 units): the game plays
+  # two turns per cell walked (hero.gd WALK_CYCLES_PER_CELL). A foot on the ground goes back at exactly that
+  # pace (0.92 units per turn, for the first 0.4 of its turn), so it does not slide; then it lifts and swings
+  # forward. The right foot runs half a turn behind the left.
+  walk:
+    frames: 12
+    ms: 60
+    events: {0: step_l, 6: step_r}
+    channels:
+      lean: 0.10
+      bob: "-0.02*cos(2*p) + 0.005"
+      twist: "0.10*cos(p)"
+      foot_L: "[0.16, 0.06*sin(pi*clamp((p/tau - 0.4)/0.6, 0, 1)), 0.02 + 0.173 - 0.92*min(p/tau, 0.4) + 0.368*(0.5 - 0.5*cos(pi*clamp((p/tau - 0.4)/0.6, 0, 1)))]"
+      foot_R: "[0.16, 0.06*sin(pi*clamp((p/tau + 0.5 - floor(p/tau + 0.5) - 0.4)/0.6, 0, 1)), 0.02 + 0.173 - 0.92*min(p/tau + 0.5 - floor(p/tau + 0.5), 0.4) + 0.368*(0.5 - 0.5*cos(pi*clamp((p/tau + 0.5 - floor(p/tau + 0.5) - 0.4)/0.6, 0, 1)))]"
+      pitch_foot_L: "0.4*pos(-sin(p))"
+      pitch_foot_R: "0.4*pos(sin(p))"
+      hand_L: "[0.38, 0.06 + 0.03*pos(cos(p)), 0.05 - 0.12*cos(p)]"
+      hand_R: "[0.37, 0.085 + 0.03*pos(-cos(p)), 0.10 + 0.10*cos(p)]"
+      head_yaw: "-0.06*cos(p)"
+      coat: "0.5*sin(2*p)"
+  # a chop from overhead: the body goes forward and the trail of the blade reaches about half a cell into the cell in front
+  attack:
+    loop: false
+    keys:
+      - {ms: 70, set: {hand_R: [0.37, 0.085, 0.12]}}
+      - ms: 90
+        set: {twist: -0.30, lean: -0.05, bob: -0.02, squash: 0.96, hand_R: [0.40, 0.50, -0.06], hand_L: [0.34, 0.20, 0.18],
+              foot_L: [0.16, 0, 0.07], foot_R: [0.16, 0, -0.04], coat: -0.3, head_pitch: -0.08}
+      - ms: 130
+        event: windup
+        set: {weapon_pitch: 2.6, twist: -0.40, lean: -0.12, bob: -0.035, squash: 0.94, hand_R: [0.36, 0.66, -0.16], hand_L: [0.32, 0.22, 0.20],
+              foot_L: [0.16, 0, 0.09], foot_R: [0.16, 0, -0.06], coat: -0.4, head_pitch: -0.10}
+      - ms: 50
+        set: {weapon_pitch: 2.3, root: [0, 0, 0.40], twist: 0.10, lean: 0.30, squash: 1.04, hand_R: [0.28, 0.52, 0.40], hand_L: [0.42, 0.10, 0.0],
+              foot_L: [0.16, 0, 0.13], foot_R: [0.16, 0, -0.10], coat: 0.6,
+              smear_a0: 1.75, smear_a1: 0.55, smear_w: 0.10, smear_r: 1.05, smear_y: 0.60, smear_z: 0.15}
+      - ms: 80
+        event: hit
+        set: {weapon_pitch: 0.5, root: [0, 0, 0.55], twist: 0.25, lean: 0.45, squash: 1.02, hand_R: [0.24, 0.10, 0.52], hand_L: [0.44, 0.08, -0.06],
+              foot_L: [0.16, 0, 0.15], foot_R: [0.16, 0, -0.12], coat: 0.8,
+              smear_a0: 1.2, smear_a1: -0.35, smear_w: 0.11, smear_r: 1.05, smear_y: 0.60, smear_z: 0.15}
+      - ms: 90
+        set: {weapon_pitch: 0.5, root: [0, 0, 0.55], twist: 0.30, lean: 0.40, squash: 0.98, hand_R: [0.24, 0.02, 0.46], hand_L: [0.44, 0.08, -0.06],
+              foot_L: [0.16, 0, 0.14], foot_R: [0.16, 0, -0.11], coat: 0.4,
+              smear_a0: 0.1, smear_a1: -0.45, smear_w: 0.06, smear_fade: 0.7, smear_r: 1.05, smear_y: 0.60, smear_z: 0.15}
+      - ms: 100
+        set: {root: [0, 0, 0.22], twist: 0.10, lean: 0.15, hand_R: [0.30, 0.08, 0.24], foot_L: [0.16, 0, 0.07], foot_R: [0.16, 0, -0.03], coat: 0.1}
+      - ms: 110
+        set: {root: [0, 0, 0.04], twist: 0.0, hand_R: [0.37, 0.085, 0.13], coat: -0.05}
+  # For a target in the cell BELOW, shown from the front (s): the weapon hand goes up, then the blade is driven
+  # straight down past the feet, and its trail reaches into the cell below. Same timing as `attack`.
+  attack_down:
+    loop: false
+    keys:
+      - {ms: 70, set: {hand_R: [0.37, 0.085, 0.12]}}
+      - ms: 90
+        set: {weapon_pitch: 2.05, bob: 0.02, squash: 1.04, hand_R: [0.30, 0.29, 0.38], hand_L: [0.36, 0.12, 0.10], head_pitch: 0.10, coat: -0.2}
+      - ms: 130
+        event: windup
+        set: {weapon_pitch: -0.84, root: [0, 0.10, 0], bob: 0.03, squash: 1.07, hand_R: [0.38, 0.72, 0.24], hand_L: [0.40, 0.20, 0.04], head_pitch: 0.18, coat: -0.4}
+      - ms: 50
+        set: {weapon_pitch: 2.87, root: [0, 0.04, 0], bob: -0.02, squash: 0.97, lean: 0.08, hand_R: [0.31, 0.30, 0.39], hand_L: [0.42, 0.14, 0.0], head_pitch: 0.20, coat: 0.4,
+              fsmear_a0: -1.27, fsmear_a1: -1.546, fsmear_w: 0.07, fsmear_r: 4.0, fsmear_x: 3.68, fsmear_y: 0.0, fsmear_d: -0.30}
+      - ms: 80
+        event: hit
+        set: {weapon_pitch: 2.10, bob: -0.08, squash: 0.88, lean: 0.14, hand_R: [0.32, 0.02, 0.24], hand_L: [0.44, 0.10, -0.02], head_pitch: 0.22, coat: 0.6,
+              fsmear_a0: -1.483, fsmear_a1: -1.771, fsmear_w: 0.08, fsmear_r: 4.0, fsmear_x: 3.68, fsmear_y: 0.0, fsmear_d: -0.30}
+      - ms: 90
+        set: {weapon_pitch: 2.10, bob: -0.07, squash: 0.90, lean: 0.12, hand_R: [0.32, 0.01, 0.24], hand_L: [0.44, 0.10, -0.02], head_pitch: 0.20, coat: 0.3,
+              fsmear_a0: -1.621, fsmear_a1: -1.771, fsmear_w: 0.06, fsmear_fade: 0.7, fsmear_r: 4.0, fsmear_x: 3.68, fsmear_y: 0.0, fsmear_d: -0.30}
+      - ms: 100
+        set: {weapon_pitch: 1.11, bob: -0.03, squash: 0.96, lean: 0.06, hand_R: [0.35, 0.07, 0.20], coat: 0.1}
+      - ms: 110
+        set: {hand_R: [0.37, 0.085, 0.13], coat: -0.05}
+  # For a target in the cell ABOVE, shown from behind (n): a crouch, then a hop with the blade swept up at the
+  # weapon side, arm and blade in one line; the head and the trail (it curls in over the head) reach into the cell above. Same timing as `attack`.
+  attack_up:
+    loop: false
+    keys:
+      - {ms: 70, set: {hand_R: [0.37, 0.085, 0.12]}}
+      - ms: 90
+        set: {weapon_pitch: 0.85, bob: -0.04, squash: 0.93, hand_R: [0.42, 0.04, 0.04], hand_L: [0.36, 0.08, 0.08], head_pitch: -0.10, coat: 0.2}
+      - ms: 130
+        event: windup
+        set: {weapon_pitch: 2.9, bob: -0.07, squash: 0.88, hand_R: [0.52, 0.08, 0.0], hand_L: [0.36, 0.10, 0.10], head_pitch: -0.20, coat: 0.3}
+      - ms: 50
+        set: {weapon_pitch: 1.64, root: [0, 0.22, 0], bob: 0.02, squash: 1.08, hand_R: [0.55, 0.74, 0.0], hand_L: [0.40, 0.06, 0.02], head_pitch: -0.30, coat: -0.5,
+              fsmear_a0: -1.871, fsmear_a1: -1.171, fsmear_w: 0.08, fsmear_r: 1.6, fsmear_x: 0.85, fsmear_y: 0.85, fsmear_d: 0.30}
+      - ms: 80
+        event: hit
+        set: {weapon_pitch: 1.64, root: [0, 0.40, 0], bob: 0.03, squash: 1.10, hand_R: [0.39, 0.83, 0.0], hand_L: [0.42, 0.04, 0.0], head_pitch: -0.35, coat: -0.8,
+              fsmear_a0: -1.571, fsmear_a1: -0.821, fsmear_w: 0.11, fsmear_r: 1.6, fsmear_x: 0.85, fsmear_y: 0.85, fsmear_d: 0.30}
+      - ms: 90
+        set: {weapon_pitch: 1.64, root: [0, 0.36, 0], bob: 0.02, squash: 1.06, hand_R: [0.35, 0.82, 0.0], hand_L: [0.42, 0.04, 0.0], head_pitch: -0.30, coat: -0.4,
+              fsmear_a0: -1.071, fsmear_a1: -0.771, fsmear_w: 0.06, fsmear_fade: 0.7, fsmear_r: 1.6, fsmear_x: 0.85, fsmear_y: 0.85, fsmear_d: 0.30}
+      - ms: 100
+        set: {weapon_pitch: 0.0, root: [0, 0.12, 0], hand_R: [0.38, 0.14, 0.14], coat: 0.3}
+      - ms: 110
+        set: {bob: -0.02, squash: 0.97, hand_R: [0.37, 0.085, 0.13], coat: 0.1}
+  # a skill: the weapon hand goes up, held, and comes down
+  cast:
+    loop: false
+    keys:
+      - {ms: 80, set: {hand_R: [0.37, 0.085, 0.12]}}
+      - ms: 110
+        set: {bob: -0.03, squash: 0.95, lean: 0.10, hand_R: [0.34, 0.12, 0.20], hand_L: [0.34, 0.10, 0.10], head_pitch: 0.08, coat: -0.2}
+      - ms: 120
+        event: cast
+        set: {bob: 0.03, squash: 1.05, lean: -0.08, hand_R: [0.26, 0.60, 0.10], hand_L: [0.42, 0.17, -0.04], head_pitch: -0.18, coat: 0.5}
+      - ms: 160
+        set: {bob: 0.02, squash: 1.03, lean: -0.10, hand_R: [0.25, 0.62, 0.08], hand_L: [0.43, 0.18, -0.05], head_pitch: -0.20, coat: 0.3}
+      - ms: 160
+        set: {bob: 0.02, squash: 1.02, lean: -0.08, hand_R: [0.26, 0.60, 0.10], hand_L: [0.42, 0.17, -0.04], head_pitch: -0.16, coat: 0.1}
+      - ms: 110
+        set: {bob: 0.0, lean: 0.0, hand_R: [0.34, 0.30, 0.14], hand_L: [0.38, 0.07, 0.03], head_pitch: -0.04}
+      - ms: 100
+        set: {hand_R: [0.37, 0.085, 0.12]}
+  # beaten: knocked off its feet and onto its back (the engine fades it out after the last frame)
+  down:
+    loop: false
+    keys:
+      - {ms: 70, set: {hand_R: [0.37, 0.085, 0.12]}}
+      - ms: 90
+        set: {root: [0, 0, 0.02], lean: -0.35, bob: 0.03, squash: 1.05, hand_R: [0.45, 0.36, 0.10], hand_L: [0.45, 0.34, 0.06], head_pitch: -0.30,
+              foot_L: [0.16, 0.03, 0.07], foot_R: [0.16, 0, -0.02], coat: 0.6}
+      - ms: 100
+        set: {root: [0, 0, 0.14], lean: -0.90, bob: -0.04, squash: 1.0, hand_R: [0.48, 0.38, 0.04], hand_L: [0.48, 0.36, 0.02], head_pitch: -0.35,
+              foot_L: [0.16, 0.08, 0.12], foot_R: [0.16, 0.03, 0.06], pitch_foot_L: -0.6, pitch_foot_R: -0.3, coat: 0.3}
+      - ms: 100
+        set: {root: [0, 0, 0.26], lean: -1.30, bob: -0.08, squash: 0.94, hand_R: [0.50, 0.36, -0.02], hand_L: [0.50, 0.34, -0.02], head_pitch: -0.30,
+              foot_L: [0.16, 0.12, 0.18], foot_R: [0.16, 0.06, 0.15], pitch_foot_L: -1.0, pitch_foot_R: -0.8, coat: 0.0}
+      - ms: 120
+        set: {root: [0, 0, 0.32], lean: -1.42, bob: -0.10, squash: 0.92, hand_R: [0.51, 0.29, -0.04], hand_L: [0.51, 0.26, -0.04], head_pitch: -0.45,
+              foot_L: [0.16, 0.03, 0.26], foot_R: [0.16, 0.0, 0.23], pitch_foot_L: -1.3, pitch_foot_R: -1.2, coat: -0.2}
+      - ms: 300
+        set: {root: [0, 0, 0.32], lean: -1.36, bob: -0.09, squash: 0.96, hand_R: [0.51, 0.26, -0.04], hand_L: [0.51, 0.24, -0.04], head_pitch: -0.50,
+              foot_L: [0.16, 0.0, 0.26], foot_R: [0.16, 0.0, 0.23], pitch_foot_L: -1.3, pitch_foot_R: -1.2, coat: -0.1}

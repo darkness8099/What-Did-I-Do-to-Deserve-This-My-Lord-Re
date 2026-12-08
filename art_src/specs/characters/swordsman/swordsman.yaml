@@ -1,0 +1,184 @@
+spritekiln: 1
+name: swordsman
+extends: ../hero_base/hero_base.yaml
+
+# The swordsman, after the design picture the user confirmed on 2026-12-07 (splash.png, seen from the front).
+# The picture gives the elements and colours; the body is the shared small one and the pose is the game's.
+brief:
+  summary: A young swordsman in blue with gold trim, cream sleeves and trousers, a short red cape, a blue shield with a gold star and a straight sword.
+  reference: splash.png (seen from s; taller proportions than the sprite, only its elements and colours are used)
+  proportions: "the shared small body: about two heads tall, broad trunk, very short legs"
+  head: "short brown hair standing up and out in spikes, a parted fringe, soft jaw, two tall dark blue eyes, no nose"
+  must_keep: [blue breastplate and tabard with gold trim, cream sleeves and trousers, red cape, blue boots with a gold cuff, blue shield with gold rim and star, silver sword with a gold guard, spiky brown hair]
+  simplify: [side straps and buckles vanish, the two cape clasps are gold dots, the inner collar and the boot soles vanish, the smile is not kept]
+  palette_notes: [navy blue, gold trim, brick red cape, cream cloth, brown leather, brown hair]
+
+ramps:
+  tunic:   ["#0d0f2c", "#1f2558", "#303c84", "#4560b4", "#7090d4", "#b0c8f0"]
+  gold:    ["#2a1a08", "#6a4614", "#a87a24", "#d8aa40", "#f0d070", "#fff2b8"]
+  cape:    ["#280a0c", "#5e1a1a", "#8e2a26", "#b84034", "#d8604a"]
+  pants:   ["#3a2a1e", "#8a745a", "#c8b490", "#ecdcbc", "#fff4dc"]
+  leather: ["#1c0e0a", "#44241a", "#6e3e2a", "#96603e", "#c08a5a"]
+  hair:    ["#200e0a", "#46220f", "#74401e", "#a0602e", "#c8884a"]
+  eye:     ["#10163c", "#243070"]
+  grip:    ["#0c0a10", "#1b1722", "#2b2534"]
+  fx_core: ["#ffffff"]          # the trail of the blade: pale steel blue instead of the palette's flame
+  fx_mid:  ["#d8eeff"]
+  fx_tail: ["#86bef0"]
+
+materials:
+  cloth:   {ramp: tunic, finish: soft}
+  boot:    {ramp: tunic, finish: soft}
+  face:    {ramp: tunic, finish: soft}          # the shield's face
+  gold:    {ramp: gold, finish: metal}
+  cape:    {ramp: cape, finish: matte, two_sided: true}
+  cream:   {ramp: pants, finish: matte}
+  pants:   {ramp: pants, finish: matte}
+  leather: {ramp: leather, bands: [1, 3]}
+  steel:   {ramp: steel, finish: metal, edge_highlight: true}
+  grip:    {ramp: grip}
+  ink:     {ramp: eye, emissive: true, band: 0, outline: false}
+
+use:
+  - {kit: head, at: head, with: {width: 1.05, jaw: 0.25, chin: 0.25, nose: 0, ears: 1}}
+  - {kit: hair, at: head, with: {fringe: 0.75, part: 0.3, locks: 0.7, length: 0.1, volume: 1.0}}
+  - {kit: sword, as: sword, at: wrist_R, with: {length: 0.58, width: 0.15, thick: 0.05, guard: 0.25, tilt: 0.0, roll: 1.0, pitch: weapon_pitch}}
+  - {kit: shield, as: shield, at: wrist_L, with: {shape: 0, width: 0.50, height: 0.64, rim: 0.045, boss: false, lift: 0.03}, materials: {steel: gold, wood: face}}
+  - {kit: cape, as: cape, at: pelvis, with: {length: 0.36, width: 0.36, flare: 0.22, drape: 0.08, flat: 0.07, dip: 0.1, top: 0.37, thick: 0.04, clasp: false, collar: true}}
+
+parts:
+  torso:
+    paint:
+      - material: gold          # the line across the chest, a shallow V
+        prims:
+          - box: {c: [0.085, 0.265, 0], half: [0.10, 0.02, 0.4], rot: [0, 0, 0.30]}
+          - box: {c: [-0.085, 0.265, 0], half: [0.10, 0.02, 0.4], rot: [0, 0, -0.30]}
+  collar:          # the high collar, open at the front, gold along the top
+    material: cloth
+    space: pelvis
+    prims:
+      - cone: {a: [0, 0.37, -0.01], b: [0, 0.47, -0.02], r: [0.085, 0.125], shell: 0.03}
+    cut:
+      - plane: {n: [0, 1, 0], at: 0.47}
+      - plane: {n: [0, -0.5, 1], c: [0, 0.40, 0.06]}
+    paint:
+      - material: gold
+        prims:
+          - box: {c: [0, 0.455, 0], half: [0.4, 0.02, 0.4]}
+  coat:            # the tabard: shorter than the shared one, so the trousers show
+    prims:
+      - cone: {a: [0, 0.05, -0.01], b: [0, -0.10, -0.01], r: [0.17, 0.20]}
+    cut:
+      - cone: {a: [0, -0.04, 0.18], b: [0, -0.24, 0.24], r: [0.03, 0.08]}
+      - plane: {n: [0, -1, 0], at: 0.115}
+    paint:
+      - material: gold          # the border of the tabard
+        prims:
+          - box: {c: [0, -0.095, 0], half: [0.5, 0.025, 0.5]}
+  cape:            # kept behind the back, so the body shows from the side
+    cut:
+      - plane: {n: [0, 1, 0], at: 0}
+      - plane: {n: [0, -1, 0.1], c: [0, -0.42, -0.12]}
+      - plane: {n: [0, 0, 1], at: -0.07}
+  buckle:
+    material: gold
+    space: pelvis
+    priority: 2
+    prims:
+      - box: {c: [0, 0.083, 0.185], half: [0.04, 0.032, 0.02]}
+  arm_L:           # a cream sleeve and a blue bracer with a gold band
+    material: cream
+    paint:
+      - material: gold
+        prims:
+          - sphere: {c: "@wrist_L", r: 0.165}
+      - material: cloth
+        prims:
+          - sphere: {c: "@wrist_L", r: 0.137}
+  pauldron_L:
+    material: cloth
+    space: shoulder_L
+    prims:
+      - ellipsoid: {c: [0.02, 0.035, 0], r: [0.115, 0.085, 0.115]}
+    cut:
+      - plane: {n: [0, -1, 0], at: 0.02}
+    paint:
+      - material: gold
+        prims:
+          - box: {c: [0, -0.005, 0], half: [0.3, 0.02, 0.3]}
+  clasp_L:
+    material: gold
+    space: pelvis
+    priority: 2
+    prims:
+      - sphere: {c: [0.115, 0.385, 0.105], r: 0.036}
+  leg_L:           # baggy cream trousers into tall blue boots with a gold cuff
+    prims:
+      - cone: {a: "@hip_L", b: "@knee_L", r: [0.115, 0.115]}
+      - cone: {a: "@knee_L", b: "@ankle_L", r: [0.115, 0.115]}
+    paint:
+      - material: gold
+        prims:
+          - sphere: {c: "@ankle_L", r: 0.19}
+      - material: boot
+        prims:
+          - sphere: {c: "@ankle_L", r: 0.155}
+  boot_L:
+    material: boot
+  hair_spikes:
+    material: hair
+    space: head
+    min_cover: 2
+    prims:
+      - cone: {a: [0.02, 0.30, 0.03], b: [0.04, 0.37, 0.07], r: [0.05, 0.012]}
+      - cone: {a: [-0.04, 0.30, -0.02], b: [-0.07, 0.365, -0.06], r: [0.05, 0.012]}
+      - cone: {a: [0.10, 0.27, -0.02], b: [0.16, 0.32, -0.04], r: [0.05, 0.012]}
+      - cone: {a: [-0.11, 0.26, 0.0], b: [-0.17, 0.30, 0.0], r: [0.05, 0.012]}
+  hair_spikes2:
+    material: hair
+    space: head
+    min_cover: 2
+    prims:
+      - cone: {a: [0.15, 0.16, -0.08], b: [0.215, 0.165, -0.12], r: [0.045, 0.012]}
+      - cone: {a: [-0.15, 0.16, -0.08], b: [-0.215, 0.17, -0.11], r: [0.045, 0.012]}
+      - cone: {a: [0, 0.20, -0.16], b: [0.0, 0.20, -0.235], r: [0.045, 0.012]}
+      - cone: {a: [0.0, 0.08, -0.16], b: [0.0, 0.04, -0.225], r: [0.045, 0.012]}
+  sword_guard:
+    material: gold
+  sword_pommel:
+    material: gold
+  sword_grip:
+    material: grip
+  shield_heater:
+    paint:
+      - material: face
+        prims:
+          - extrude: {c: [0, 0, 0], depth: 0.4,
+                      profile: {bezier: [[-0.199, 0.217], [0, 0.217], [0.199, 0.217], [0.199, 0.173], [0.199, 0.067],
+                                         [0.199, -0.128], [0, -0.299], [-0.199, -0.128], [-0.199, 0.067], [-0.199, 0.173]]}}
+      - material: gold          # the four-pointed star
+        prims:
+          - box: {c: [0, -0.03, 0], half: [0.025, 0.166, 0.3]}
+          - box: {c: [0, 0.0, 0], half: [0.108, 0.025, 0.3]}
+
+animations:
+  # the shared clip with the cape pressed to the back as the body goes down, so it stays above the ground
+  down:
+    loop: false
+    keys:
+      - {ms: 70, set: {hand_R: [0.37, 0.085, 0.12]}}
+      - ms: 90
+        set: {cape_sway: -0.4, root: [0, 0, 0.02], lean: -0.35, bob: 0.03, squash: 1.05, hand_R: [0.45, 0.36, 0.10], hand_L: [0.45, 0.34, 0.06], head_pitch: -0.30,
+              foot_L: [0.16, 0.03, 0.07], foot_R: [0.16, 0, -0.02], coat: 0.6}
+      - ms: 100
+        set: {cape_sway: -2.0, root: [0, 0, 0.14], lean: -0.90, bob: -0.04, squash: 1.0, hand_R: [0.48, 0.38, 0.04], hand_L: [0.48, 0.36, 0.02], head_pitch: -0.35,
+              foot_L: [0.16, 0.08, 0.12], foot_R: [0.16, 0.03, 0.06], pitch_foot_L: -0.6, pitch_foot_R: -0.3, coat: 0.3}
+      - ms: 100
+        set: {cape_sway: -2.4, root: [0, 0, 0.26], lean: -1.30, bob: -0.08, squash: 0.94, hand_R: [0.50, 0.36, -0.02], hand_L: [0.50, 0.34, -0.02], head_pitch: -0.30,
+              foot_L: [0.16, 0.12, 0.18], foot_R: [0.16, 0.06, 0.15], pitch_foot_L: -1.0, pitch_foot_R: -0.8, coat: 0.0}
+      - ms: 120
+        set: {cape_sway: -2.4, root: [0, 0, 0.32], lean: -1.42, bob: -0.10, squash: 0.92, hand_R: [0.51, 0.29, -0.04], hand_L: [0.51, 0.26, -0.04], head_pitch: -0.45,
+              foot_L: [0.16, 0.03, 0.26], foot_R: [0.16, 0.0, 0.23], pitch_foot_L: -1.3, pitch_foot_R: -1.2, coat: -0.2}
+      - ms: 300
+        set: {cape_sway: -2.4, root: [0, 0, 0.32], lean: -1.36, bob: -0.09, squash: 0.96, hand_R: [0.51, 0.26, -0.04], hand_L: [0.51, 0.24, -0.04], head_pitch: -0.50,
+              foot_L: [0.16, 0.0, 0.26], foot_R: [0.16, 0.0, 0.23], pitch_foot_L: -1.3, pitch_foot_R: -1.2, coat: -0.1}

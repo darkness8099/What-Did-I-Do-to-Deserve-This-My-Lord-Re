@@ -29,7 +29,9 @@
 3. 工具的参考图步骤可以用：`spritekiln ref prep <图>` 抠主体、取色、量比例；`spritekiln ref compare <规格> <图> --dir s --no-pitch-correction` 叠轮廓比对（工具的标准是 0.65 以上合格）。侧视不做俯角修正，所以加 `--no-pitch-correction`。
 4. 规格和审阅图在用户认可造型之前放在项目外，认可后再搬进本目录并导出。
 
-这套做法来自 `ART-009` 的两次试验（四个职业的两头身造型；照一张立绘做的骑士）。还没定的：勇者在游戏里用多大的帧、几头身。
+5. 勇者的身材（2026-12-07 用户定）：一格内的 Q 版，两头身到两个半头身。设计图也按这个身材出。取景比例和帧的大小写在共用身体 `specs/characters/hero_base/hero_base.yaml` 里，所有勇者用同一个值。先用的是 0.040、帧 64（剑士站立高约 45 像素），放进场景后用户说在一格里太小、比苔还小；2026-12-07 改成 0.031、帧 96（站立高约 57 像素，从地面到一格的顶；帧比一格大，挥砍和倒下会伸出格子）。用户说这个高度可以，横向不足。同日量了原作单位的身形（记录在项目外），用户定了照原作的做法改：头不放大，躯干加宽，腿只留几个像素、两脚分开；身形和出手可以伸出格子，出手要伸进面前那一格。共用身体按这个改了（取景 0.0288、帧 160，站立高仍约 57 像素；出手是从上往下的一劈，刀光伸进面前一格约半格）。剑、盾怎么拿不照原作，按我们自己看着协调的来（用户 2026-12-07）。武器在手里的倾角用共用的 `weapon_pitch`，各职业的武器配件把它接到自己的 `pitch` 上。出手有三段（2026-12-08）：`attack` 打左右，`attack_down` 打正下方那格（正面看，朝下刺），`attack_up` 打正上方那格（背面看，跳起上挑）；同一段动作换个方向看，朝上、朝下是看不出伸进邻格的，所以另做。试验里由 `hero.gd` 按出手方向选用。
+
+这套做法来自 `ART-009` 的两次试验（四个职业的两头身造型；照一张立绘做的骑士）。
 
 ## 重新渲染并导出
 
@@ -68,5 +70,15 @@ python -m venv .venv; .venv\Scripts\pip install "spritekiln[fast]"
 ```
 
 导出命令与蚂蚁相同，把规格路径换掉即可。
+
+勇者（各职业的规格都继承共用身体 `hero_base`，它自己不单独渲染）：
+
+```powershell
+.venv\Scripts\spritekiln render specs/characters/swordsman/swordsman.yaml --dirs e,s,w,n
+```
+
+```powershell
+.venv\Scripts\spritekiln godot specs/characters/swordsman/swordsman.yaml --project .. --dest assets/spritekiln
+```
 
 改造型时先用 `spritekiln pose <规格> --dirs e,w` 看单帧，不到一秒出图。
