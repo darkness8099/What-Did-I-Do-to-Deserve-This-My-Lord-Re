@@ -2397,6 +2397,11 @@ func _scene_traps(main: Node) -> void:
 	var at: Vector2 = a.pos
 	_check(hp0 - a.hp == blow and a.alive and main._trapped(a) and int(main.trap_counts.get("caught", 0)) == 1,
 		"an ant unit on a jaw trap takes its blow (%d of %d HP) and is held" % [blow, hp0])
+	var jaw_node: Node2D = main.traps[0].node
+	_check(jaw_node.get_parent() == main._trap_front and main._trap_front.z_index >= a.z_index
+		and main._trap_front.get_index() > main._units.get_index() and main._trap_front.get_index() < main._heroes.get_index()
+		and main._trap_layer.get_index() < main._units.get_index() and main._trap_layer.get_index() > main._nests.get_index(),
+		"a trap that is set is drawn under the creatures and over the nests; shut, the jaw trap is drawn over what it holds and under the heroes")
 	main.put_creature("ant", j)
 	var second: Node2D = main.ants[1]
 	_run(main, float(jaw.extra) * 0.5)

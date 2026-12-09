@@ -178,6 +178,7 @@ var traps: Array = []
 var trap_held := {}                 ## ECO-033: instance id of a creature a jaw trap holds -> true; the scene does not advance it
 var trap_counts := {}               ## ECO-033: set / hits / caught / slain / pulled / used_up in this run
 var _trap_layer: Node2D
+var _trap_front: Node2D              ## a jaw trap that has shut is drawn here, over what it holds
 var _trap_plan: Array = []          ## --traps: [kind, cell]
 var _trap_pending: Array = []       ## those of the plan not yet standing
 var _lord: Node2D                   ## his placeholder look
@@ -498,11 +499,25 @@ func load_map(kind: String, seed := Eco.GEN_SEED) -> void:
 	_world.add_child(_nests)
 	_plants = Node2D.new()
 	_world.add_child(_plants)
+	# ECO-033: what stands on the floor and does not move: the traps' sprites, and torches and
+	# barrels (placeholders). Under everything that moves (the user, 2026-12-10).
+	_trap_layer = Node2D.new()
+	_trap_layer.draw.connect(_draw_floor_things)
+	_world.add_child(_trap_layer)
 	_units = Node2D.new()
 	_units.y_sort_enabled = true
 	_world.add_child(_units)
 	_deep = Node2D.new()
 	_world.add_child(_deep)
+	# What is drawn over what, from the back (ECO-033; the user on 2026-12-10: a trap does not
+	# move, so it is under the mosses and over the nests and dens):
+	#   the map and the soil; dens, nests; buds and flowers;
+	#   things standing on the floor - traps, torches, barrels;
+	#   crawling mosses (the lower one in front), ant units (z 1), tier-three creatures (z 2), the overlord (z 2);
+	#   heroes (z 3); what flies - fires, whirls, bolts (z 4); rings and sparks (z 20); debug marks (z 30).
+	#   A jaw trap that has shut moves to a layer of its own (z 2, after those creatures in the
+	#   tree): over the creature it holds, still under the heroes (the user, 2026-12-10).
+	# Traps over the buds and flowers, and torches and barrels in the traps' layer, are the AI's.
 	_lord = Node2D.new()                # ECO-030: the overlord stands behind the heroes
 	_lord.z_index = 2
 	_lord.visible = false
@@ -510,15 +525,15 @@ func load_map(kind: String, seed := Eco.GEN_SEED) -> void:
 	_world.add_child(_lord)
 	lord_cell = Vector2i(-1, -1)
 	lord_home = Vector2i(-1, -1)
+	_trap_front = Node2D.new()
+	_trap_front.z_index = 2
+	_world.add_child(_trap_front)
 	_heroes = Node2D.new()
 	_world.add_child(_heroes)
-	_skill_layer = Node2D.new()         # ECO-032: torches, fires, whirls, bolts, barrels (placeholders)
+	_skill_layer = Node2D.new()         # ECO-032: what flies: fires, whirls, bolts (placeholders)
 	_skill_layer.z_index = 4
 	_skill_layer.draw.connect(_draw_skills)
 	_world.add_child(_skill_layer)
-	_trap_layer = Node2D.new()          # ECO-033: the traps' sprites, over the creatures they close on
-	_trap_layer.z_index = 4
-	_world.add_child(_trap_layer)
 	fx = Node2D.new()
 	fx.set_script(FxScript)
 	fx.z_index = 20
@@ -2155,7 +2170,7 @@ func _clear_skill_things() -> void:
 	barrels.clear()
 	_clear_traps()
 	if _skill_layer != null:
-		_skill_layer.queue_redraw()
+		_redraw_skill_things()
 
 
 ## How many creatures a hero counts on cell `c`: an ant unit counts as its ants.
@@ -2251,7 +2266,7 @@ func _hero_skill(h: Node2D) -> String:
 		_say("%s 用了「%s」（鬥志 %d → %d，MP 剩 %d）" % [Eco.HERO_KINDS[h.kind].name, Eco.SKILL_NAMES[s], before, h.morale, h.mp])
 		if _log:
 			print("[eco] t=%.2f hero %d (kind %d) at %s uses %s level %d: spirit %d -> %d, mp %d, hp %d of %d" % [sim_time, h.uid, h.kind, h.cell, s, level, before, h.morale, h.mp, h.hp, h.hp_max])
-		_skill_layer.queue_redraw()
+		_redraw_skill_things()
 		return s
 	return ""
 
@@ -2396,7 +2411,7 @@ func _on_hero_fuse_out(h: Node2D) -> void:
 				struck += _strike_cell(h, c + Vector2i(dx, dy), int(b.phys), int(b.magic))
 		if _log:
 			print("[eco] t=%.2f the barrel of hero %d goes off on %s: %d struck" % [sim_time, h.uid, c, struck])
-	_skill_layer.queue_redraw()
+	_redraw_skill_things()
 
 
 # ------------------------------------------------------------------ the hunters' traps (ECO-033)
@@ -2530,6 +2545,7 @@ func _traps_advance(delta: float) -> void:
 				t.clip = "spring"
 				t.t = 0.0
 				t.hold_left = t.hold
+				node.reparent(_trap_front)             # shut, it is drawn over what it closed on
 				if not slain:
 					t.caught = f
 					trap_held[f.get_instance_id()] = true
@@ -2620,26 +2636,39 @@ func _skills_advance(delta: float) -> void:
 			else:
 				h.torch_cell = Vector2i(-1, -1)
 	if busy or not torches.is_empty() or not barrels.is_empty():
+		_redraw_skill_things()
+
+
+## Both layers of what the heroes' skills leave in the map are drawn again.
+func _redraw_skill_things() -> void:
+	if _skill_layer != null:
 		_skill_layer.queue_redraw()
+	if _trap_layer != null:
+		_trap_layer.queue_redraw()
 
 
-## Placeholders drawn in code (no art yet).
-func _draw_skills() -> void:
+## Torches and barrels: they stand on the floor, under the heroes. Placeholders drawn in code (no art yet).
+func _draw_floor_things() -> void:
 	var px: float = Spec.CELL_PX
 	var flick := 0.5 + 0.5 * sin(sim_time * 11.0)
 	for c in torches:
 		var o: Vector2 = Spec.center(c) * px
-		_skill_layer.draw_rect(Rect2(o + Vector2(-2, -4), Vector2(4, 18)), Color("6b4a2b"))
-		_skill_layer.draw_circle(o + Vector2(0, -8), 5.0 + flick, Color("ff8a3d"))
-		_skill_layer.draw_circle(o + Vector2(0, -9), 2.5, Color("ffe08a"))
+		_trap_layer.draw_rect(Rect2(o + Vector2(-2, -4), Vector2(4, 18)), Color("6b4a2b"))
+		_trap_layer.draw_circle(o + Vector2(0, -8), 5.0 + flick, Color("ff8a3d"))
+		_trap_layer.draw_circle(o + Vector2(0, -9), 2.5, Color("ffe08a"))
 	for b: Dictionary in barrels:
 		if sim_time < float(b.get("shown_at", 0.0)):
 			continue
 		var o: Vector2 = Spec.center(b.cell) * px
-		_skill_layer.draw_rect(Rect2(o + Vector2(-8, -2), Vector2(16, 18)), Color("3a2414"))
-		_skill_layer.draw_rect(Rect2(o + Vector2(-6, 0), Vector2(12, 14)), Color("9a6a3a"))
-		_skill_layer.draw_rect(Rect2(o + Vector2(-6, 5), Vector2(12, 3)), Color("3a2414"))
-		_skill_layer.draw_circle(o + Vector2(0, -5), 2.0 + flick, Color("ffe08a"))
+		_trap_layer.draw_rect(Rect2(o + Vector2(-8, -2), Vector2(16, 18)), Color("3a2414"))
+		_trap_layer.draw_rect(Rect2(o + Vector2(-6, 0), Vector2(12, 14)), Color("9a6a3a"))
+		_trap_layer.draw_rect(Rect2(o + Vector2(-6, 5), Vector2(12, 3)), Color("3a2414"))
+		_trap_layer.draw_circle(o + Vector2(0, -5), 2.0 + flick, Color("ffe08a"))
+
+
+## What flies. Placeholders drawn in code (no art yet).
+func _draw_skills() -> void:
+	var px: float = Spec.CELL_PX
 	for f: Dictionary in fires:
 		var o: Vector2 = Spec.center(f.cell) * px
 		var fade := clampf(1.0 - f.age / Eco.FIRE_FRAMES, 0.0, 1.0)
