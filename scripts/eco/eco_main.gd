@@ -134,6 +134,13 @@ const TRAP_SCENES := {
 	"jaw": preload("res://assets/spritekiln/trap_jaw/trap_jaw.tscn"),
 }
 const TRAP_NAMES := {"stakes": "尖桩", "jaw": "兽夹"}
+## ART-009: the torch a hero plants and the keg a hunter sets down, standing on the floor like the traps
+## (art_src/specs/characters/torch, barrel). Each plays one loop: its clip and the seconds one turn takes.
+const FLOOR_SCENES := {
+	"torch": preload("res://assets/spritekiln/torch/torch.tscn"),
+	"barrel": preload("res://assets/spritekiln/barrel/barrel.tscn"),
+}
+const FLOOR_LOOPS := {"torch": [&"burn", 0.6], "barrel": [&"fuse", 0.36]}
 const TRAP_FLOOR_Y := 0.43          ## cells below the cell centre: the floor a trap stands on (as the heroes' sprites)
 const TRAP_CLIP_SECONDS := {"hit": 0.18, "worn_hit": 0.18, "spring": 0.30}   ## how long a trap's own clips take (their specs)
 
@@ -178,6 +185,8 @@ var traps: Array = []
 var trap_held := {}                 ## ECO-033: instance id of a creature a jaw trap holds -> true; the scene does not advance it
 var trap_counts := {}               ## ECO-033: set / hits / caught / slain / pulled / used_up in this run
 var _trap_layer: Node2D
+var _torch_nodes := {}              ## cell -> the torch's sprite
+var _barrel_nodes: Array = []       ## [the barrel's record, its sprite]
 var _trap_front: Node2D              ## a jaw trap that has shut is drawn here, over what it holds
 var _trap_plan: Array = []          ## --traps: [kind, cell]
 var _trap_pending: Array = []       ## those of the plan not yet standing
@@ -499,10 +508,9 @@ func load_map(kind: String, seed := Eco.GEN_SEED) -> void:
 	_world.add_child(_nests)
 	_plants = Node2D.new()
 	_world.add_child(_plants)
-	# ECO-033: what stands on the floor and does not move: the traps' sprites, and torches and
-	# barrels (placeholders). Under everything that moves (the user, 2026-12-10).
+	# ECO-033: what stands on the floor and does not move: the sprites of the traps, the torches and
+	# the barrels. Under everything that moves (the user, 2026-12-10).
 	_trap_layer = Node2D.new()
-	_trap_layer.draw.connect(_draw_floor_things)
 	_world.add_child(_trap_layer)
 	_units = Node2D.new()
 	_units.y_sort_enabled = true
@@ -2364,6 +2372,8 @@ func _skill_does(h: Node2D, s: String, row: Dictionary, level: int) -> bool:
 		"torch":
 			if h.cell.y - h.entry.y < Eco.TORCH_ROWS or not _calm(h):
 				return false
+			if grid.is_open(h.cell + Vector2i(0, 1)):
+				return false                  # ours (the user, 2026-12-10): a torch stands on a floor, not in a shaft
 			for c in torches:
 				if absi(c.x - h.cell.x) + absi(c.y - h.cell.y) < Eco.TORCH_GAP:
 					return false
@@ -2580,6 +2590,7 @@ func _trap_count(key: String, slain: bool) -> void:
 ## Bolts, fires and whirls move on; a hero that has stepped onto a torch gets its HP.
 func _skills_advance(delta: float) -> void:
 	_traps_advance(delta)
+	_floor_sprites_sync()
 	var fps: float = Eco.HERO_FRAMES_PER_SECOND
 	var busy := not bolts.is_empty() or not fires.is_empty() or not whirls.is_empty()
 	# a bolt strikes the cell it is on, then flies a cell on; soil ends it
@@ -2639,31 +2650,54 @@ func _skills_advance(delta: float) -> void:
 		_redraw_skill_things()
 
 
-## Both layers of what the heroes' skills leave in the map are drawn again.
+## What the heroes' skills leave flying in the map is drawn again (torches and barrels are sprites).
 func _redraw_skill_things() -> void:
 	if _skill_layer != null:
 		_skill_layer.queue_redraw()
-	if _trap_layer != null:
-		_trap_layer.queue_redraw()
 
 
-## Torches and barrels: they stand on the floor, under the heroes. Placeholders drawn in code (no art yet).
-func _draw_floor_things() -> void:
-	var px: float = Spec.CELL_PX
-	var flick := 0.5 + 0.5 * sin(sim_time * 11.0)
+## A sprite standing on the floor of cell `c`, in the traps' layer.
+func _floor_sprite(kind: String, c: Vector2i) -> AnimatedSprite2D:
+	var node: AnimatedSprite2D = FLOOR_SCENES[kind].instantiate()
+	node.process_mode = Node.PROCESS_MODE_DISABLED       # posed from here, on the simulation's clock
+	node.position = (Spec.center(c) + Vector2(0, TRAP_FLOOR_Y)) * Spec.CELL_PX
+	_trap_layer.add_child(node)
+	return node
+
+
+func _pose_loop(node: AnimatedSprite2D, kind: String) -> void:
+	node.play_anim(FLOOR_LOOPS[kind][0], true)
+	node.advance(fmod(sim_time, float(FLOOR_LOOPS[kind][1])))
+
+
+## Torches and barrels: one sprite for each that stands, none for those gone. A barrel shows from the frame
+## the hunter's `place` clip lets go of it.
+func _floor_sprites_sync() -> void:
+	if _trap_layer == null:
+		return
+	for c: Vector2i in _torch_nodes.keys():
+		var node: Variant = _torch_nodes[c]
+		if not is_instance_valid(node) or not torches.has(c):
+			if is_instance_valid(node):
+				node.queue_free()
+			_torch_nodes.erase(c)
 	for c in torches:
-		var o: Vector2 = Spec.center(c) * px
-		_trap_layer.draw_rect(Rect2(o + Vector2(-2, -4), Vector2(4, 18)), Color("6b4a2b"))
-		_trap_layer.draw_circle(o + Vector2(0, -8), 5.0 + flick, Color("ff8a3d"))
-		_trap_layer.draw_circle(o + Vector2(0, -9), 2.5, Color("ffe08a"))
+		if not _torch_nodes.has(c):
+			_torch_nodes[c] = _floor_sprite("torch", c)
+		_pose_loop(_torch_nodes[c], "torch")
+	for i in range(_barrel_nodes.size() - 1, -1, -1):
+		var pair: Array = _barrel_nodes[i]
+		var stands: bool = is_instance_valid(pair[1]) and barrels.any(func(b: Dictionary) -> bool: return is_same(b, pair[0]))
+		if not stands:
+			if is_instance_valid(pair[1]):
+				pair[1].queue_free()
+			_barrel_nodes.remove_at(i)
 	for b: Dictionary in barrels:
-		if sim_time < float(b.get("shown_at", 0.0)):
-			continue
-		var o: Vector2 = Spec.center(b.cell) * px
-		_trap_layer.draw_rect(Rect2(o + Vector2(-8, -2), Vector2(16, 18)), Color("3a2414"))
-		_trap_layer.draw_rect(Rect2(o + Vector2(-6, 0), Vector2(12, 14)), Color("9a6a3a"))
-		_trap_layer.draw_rect(Rect2(o + Vector2(-6, 5), Vector2(12, 3)), Color("3a2414"))
-		_trap_layer.draw_circle(o + Vector2(0, -5), 2.0 + flick, Color("ffe08a"))
+		if not _barrel_nodes.any(func(pair: Array) -> bool: return is_same(pair[0], b)):
+			_barrel_nodes.append([b, _floor_sprite("barrel", b.cell)])
+	for pair: Array in _barrel_nodes:
+		pair[1].visible = sim_time >= float(pair[0].get("shown_at", 0.0))
+		_pose_loop(pair[1], "barrel")
 
 
 ## What flies. Placeholders drawn in code (no art yet).

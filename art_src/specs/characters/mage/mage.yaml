@@ -1,0 +1,229 @@
+spritekiln: 1
+name: mage
+extends: ../hero_base/hero_base.yaml
+
+# The mage, after the design picture the user sent on 2026-12-09 (splash.png, seen from the front).
+# The picture gives the elements and colours; the body is the shared small one and the pose is the game's.
+brief:
+  summary: A young mage in a purple robe down to the ankles, a wide-brimmed pointed hat with a gold band, silver-white hair to the waist and a staff with a cyan orb in a gold claw.
+  reference: splash.png (seen from s; taller proportions than the sprite, only its elements and colours are used)
+  proportions: "the shared small body: about two heads tall, broad trunk, very short legs"
+  head: "wide purple hat, its point folded back; silver-white fringe and long hair, soft jaw, two tall violet eyes, no nose"
+  must_keep: [purple wide-brimmed hat with a gold band, purple robe with a gold hem, gold cuffs on wide sleeves, silver-white long hair, staff with a cyan orb]
+  simplify: [the staff is shorter than the picture (the orb beside the brim; chosen by the user on 2026-12-10), the brim is narrower than the picture so the staff clears it, the cream collar and the belt buckle are a few pixels, the boot lacing vanishes]
+  palette_notes: [violet a step lighter than the picture so it stands off the dark passage, gold trim, silver-white hair, cyan orb, brown boots]
+
+ramps:
+  tunic:   ["#160a2c", "#301a58", "#4c2e8a", "#6a48b4", "#8c6ad2", "#b89cec"]
+  hat:     ["#120826", "#2a164e", "#44287c", "#6040a4", "#8260c4", "#aa8ce0"]
+  hair:    ["#4a4a66", "#8686a6", "#b8b8d2", "#dcdcec", "#f6f6fc"]
+  pants:   ["#120826", "#2a164e", "#44287c", "#6040a4", "#8260c4"]
+  leather: ["#1c0e0a", "#44241a", "#6e3e2a", "#96603e", "#c08a5a"]
+  wood:    ["#24120c", "#4a2814", "#7a4420", "#a8682e", "#c88c4a", "#e0b070"]
+  gold:    ["#2a1a08", "#6a4614", "#a87a24", "#d8aa40", "#f0d070", "#fff2b8"]
+  magic:   ["#06202a", "#0e5a74", "#1f9cc0", "#58d0ea", "#a8f0fa", "#eaffff"]
+  eye:     ["#1a1030", "#3a2462"]
+  fx_core: ["#ffffff"]          # the flash of the orb when a bolt leaves it
+  fx_mid:  ["#c4f6ff"]
+  fx_tail: ["#58d0ea"]
+
+materials:
+  cloth:   {ramp: tunic, finish: matte}
+  hat:     {ramp: hat, finish: matte}
+  pants:   {ramp: pants, finish: matte}
+  leather: {ramp: leather, bands: [1, 3]}
+  wood:    {ramp: wood, finish: matte, bands: [2, 5]}
+  gold:    {ramp: gold, finish: metal}
+  ink:     {ramp: eye, emissive: true, band: 0, outline: false}
+
+channels:
+  flare: 0         # the flash at the orb when a bolt leaves it (its radius)
+  staff_side: 0    # the staff's lean to the side, on top of its rest lean (weapon_pitch is its lean forward)
+
+bones:
+  # The staff keeps its own direction whatever the forearm does: at rest it leans a little forward and outward, clear
+  # of the face and the brim; a clip turns it with weapon_pitch (forward, a quarter turn lays it level) and staff_side.
+  staff: {parent: wrist_R, pos: [0, 0, 0.035], inherit_rot: false, rot: "[0.20 + weapon_pitch, 0, 0.15 + staff_side]"}
+
+use:
+  - {kit: head, at: head, with: {width: 1.0, jaw: 0.25, chin: 0.3, nose: 0, ears: 0}}
+  - {kit: hair, at: head, with: {fringe: 0.85, part: 0.0, locks: 1.0, length: 2.0, volume: 1.0}}
+  - {kit: staff, as: staff, at: wrist_R, with: {length: 1.00, butt: 0.42, thick: 0.065, orb: 0.085, tilt: 0.0, splay: 0.0, cheat: 0.0},
+     materials: {steel: gold}}
+
+parts:
+  coat:            # the robe, down to the ankles
+    prims:
+      - cone: {a: [0, 0.05, -0.01], b: [0, -0.26, -0.01], r: [0.17, 0.235]}
+    cut:
+      - plane: {n: [0, -1, 0], at: 0.215}
+    paint:
+      - material: gold
+        prims:
+          - box: {c: [0, -0.20, 0], half: [0.5, 0.028, 0.5]}
+  arm_L:           # a wide sleeve with a gold cuff
+    prims:
+      - sphere: {c: "@shoulder_L", r: 0.085}
+      - cone: {a: "@shoulder_L", b: "@elbow_L", r: [0.085, 0.10]}
+      - cone: {a: "@elbow_L", b: "@wrist_L", r: [0.10, 0.115]}
+    paint:
+      - material: gold
+        prims:
+          - sphere: {c: "@wrist_L", r: 0.135}
+  hand_L:          # pushed out of the wide sleeve
+    prims:
+      - sphere: {c: [0, 0, 0.075], r: 0.08}
+  boot_L:
+    material: leather
+  hat_brim:
+    material: hat
+    space: head
+    prims:
+      - cylinder: {a: [0, 0.250, -0.045], b: [0, 0.275, -0.05], r: 0.30, round: 0.01}
+  hat_cone:        # short, its point folded back
+    material: hat
+    space: head
+    blend: 0.02
+    prims:
+      - cone: {a: [0, 0.27, -0.045], b: [0, 0.40, -0.06], r: [0.175, 0.10]}
+      - cone: {a: [0, 0.40, -0.06], b: [0, 0.45, -0.16], r: [0.10, 0.05]}
+      - cone: {a: [0, 0.45, -0.16], b: [0, 0.40, -0.25], r: [0.05, 0.015]}
+  hat_band:
+    material: gold
+    space: head
+    prims:
+      - cylinder: {a: [0, 0.275, -0.045], b: [0, 0.318, -0.05], r: 0.185}
+  staff_claw:
+    material: gold
+  flare:           # the flash round the orb as a bolt leaves it: a ball of light with rays through it
+    when: "flare > 0"
+    material: fx_tail
+    space: staff_top
+    prims:
+      - sphere: {c: [0, 0.115, 0], r: "flare*0.62"}
+  flare_rays:
+    when: "flare > 0"
+    material: fx_core
+    space: staff_top
+    priority: 3
+    prims:
+      - cone: {a: "[0, 0.115 - flare*1.5, 0]", b: "[0, 0.115 + flare*1.5, 0]", r: [0.03, 0.03]}
+      - cone: {a: "[-flare*1.5, 0.115, 0]", b: "[flare*1.5, 0.115, 0]", r: [0.03, 0.03]}
+      - cone: {a: "[0, 0.115, -flare*1.5]", b: "[0, 0.115, flare*1.5]", r: [0.03, 0.03]}
+      - sphere: {c: [0, 0.115, 0], r: "flare*0.3"}
+
+animations:
+  # the staff hand is held higher and further forward than a sword hand, so the staff stands clear of the face and the brim
+  idle:
+    channels:
+      hand_R: "[0.40, 0.20 + 0.015*sin(p - 0.6), 0.36]"
+  walk:
+    channels:
+      hand_R: "[0.40, 0.20 + 0.02*pos(-cos(p)), 0.36 + 0.03*cos(p)]"
+  # The mage's own blows: no swing. The staff is drawn back while the orb gathers light, then its head is thrust at the
+  # target and the orb flashes; the bolt itself is the game's. Same timing and events as the shared `attack`.
+  attack:
+    loop: false
+    keys:
+      - {ms: 70, set: {hand_R: [0.40, 0.20, 0.36]}}
+      - ms: 90
+        set: {weapon_pitch: -0.10, twist: -0.15, lean: -0.05, bob: -0.01, hand_R: [0.40, 0.30, 0.32], hand_L: [0.34, 0.16, 0.14],
+              foot_L: [0.16, 0, 0.05], foot_R: [0.16, 0, -0.03], coat: -0.2, head_pitch: -0.05}
+      - ms: 130
+        event: windup
+        set: {weapon_pitch: -0.30, flare: 0.07, twist: -0.25, lean: -0.12, bob: -0.02, squash: 0.96, hand_R: [0.40, 0.42, 0.34], hand_L: [0.32, 0.20, 0.16],
+              foot_L: [0.16, 0, 0.07], foot_R: [0.16, 0, -0.05], coat: -0.4, head_pitch: -0.08}
+      - ms: 50
+        set: {weapon_pitch: 0.75, flare: 0.12, root: [0, 0, 0.07], twist: 0.10, lean: 0.18, squash: 1.03, hand_R: [0.36, 0.42, 0.40], hand_L: [0.42, 0.12, 0.0],
+              foot_L: [0.16, 0, 0.10], foot_R: [0.16, 0, -0.08], coat: 0.5}
+      - ms: 80
+        event: hit
+        set: {weapon_pitch: 0.92, flare: 0.17, root: [0, 0, 0.10], twist: 0.18, lean: 0.24, squash: 1.02, hand_R: [0.34, 0.38, 0.45], hand_L: [0.44, 0.10, -0.06],
+              foot_L: [0.16, 0, 0.12], foot_R: [0.16, 0, -0.10], coat: 0.7}
+      - ms: 90
+        set: {weapon_pitch: 0.92, flare: 0.09, root: [0, 0, 0.10], twist: 0.18, lean: 0.22, squash: 0.99, hand_R: [0.34, 0.37, 0.44], hand_L: [0.44, 0.10, -0.06],
+              foot_L: [0.16, 0, 0.12], foot_R: [0.16, 0, -0.10], coat: 0.4}
+      - ms: 100
+        set: {weapon_pitch: 0.40, root: [0, 0, 0.06], twist: 0.06, lean: 0.10, hand_R: [0.38, 0.28, 0.42], foot_L: [0.16, 0, 0.06], foot_R: [0.16, 0, -0.03], coat: 0.1}
+      - ms: 110
+        set: {root: [0, 0, 0.0], hand_R: [0.40, 0.20, 0.36], coat: -0.05}
+  # For a target in the cell BELOW, shown from the front (s): the staff is lifted and its head is turned down in front of the body.
+  attack_down:
+    loop: false
+    keys:
+      - {ms: 70, set: {hand_R: [0.40, 0.20, 0.36]}}
+      - ms: 90
+        set: {weapon_pitch: -0.15, bob: 0.02, squash: 1.03, hand_R: [0.40, 0.40, 0.30], hand_L: [0.36, 0.12, 0.10], head_pitch: 0.08, coat: -0.2}
+      - ms: 130
+        event: windup
+        set: {weapon_pitch: -0.20, staff_side: 0.30, flare: 0.07, root: [0, 0.06, 0], bob: 0.03, squash: 1.06, hand_R: [0.40, 0.62, 0.26], hand_L: [0.38, 0.18, 0.06], head_pitch: 0.14, coat: -0.4}
+      - ms: 50
+        set: {weapon_pitch: -0.20, staff_side: 1.90, flare: 0.12, root: [0, 0.03, 0], bob: -0.02, squash: 0.98, lean: 0.06, hand_R: [0.40, 0.60, 0.26], hand_L: [0.42, 0.14, 0.0], head_pitch: 0.20, coat: 0.4}
+      - ms: 80
+        event: hit
+        set: {weapon_pitch: -0.20, staff_side: 3.27, flare: 0.17, bob: -0.06, squash: 0.92, lean: 0.10, hand_R: [0.38, 0.56, 0.26], hand_L: [0.44, 0.10, -0.02], head_pitch: 0.22, coat: 0.6}
+      - ms: 90
+        set: {weapon_pitch: -0.20, staff_side: 3.27, flare: 0.09, bob: -0.05, squash: 0.94, lean: 0.09, hand_R: [0.38, 0.55, 0.26], hand_L: [0.44, 0.10, -0.02], head_pitch: 0.20, coat: 0.3}
+      - ms: 100
+        set: {weapon_pitch: -0.10, staff_side: 1.30, bob: -0.02, squash: 0.97, lean: 0.04, hand_R: [0.40, 0.40, 0.32], coat: 0.1}
+      - ms: 110
+        set: {hand_R: [0.40, 0.20, 0.36], coat: -0.05}
+  # For a target in the cell ABOVE, shown from behind (n): a small hop with the staff held up at arm's length, the orb over the hat.
+  attack_up:
+    loop: false
+    keys:
+      - {ms: 70, set: {hand_R: [0.40, 0.20, 0.36]}}
+      - ms: 90
+        set: {weapon_pitch: -0.10, bob: -0.03, squash: 0.95, hand_R: [0.42, 0.16, 0.24], hand_L: [0.36, 0.08, 0.08], head_pitch: -0.10, coat: 0.2}
+      - ms: 130
+        event: windup
+        set: {weapon_pitch: -0.20, flare: 0.07, bob: -0.06, squash: 0.90, hand_R: [0.44, 0.12, 0.14], hand_L: [0.36, 0.10, 0.10], head_pitch: -0.18, coat: 0.3}
+      - ms: 50
+        set: {weapon_pitch: -0.25, staff_side: -0.30, flare: 0.12, root: [0, 0.06, 0], bob: 0.02, squash: 1.06, hand_R: [0.42, 0.52, 0.10], hand_L: [0.40, 0.06, 0.02], head_pitch: -0.28, coat: -0.5}
+      - ms: 80
+        event: hit
+        set: {weapon_pitch: -0.25, staff_side: -0.45, flare: 0.17, root: [0, 0.12, 0], bob: 0.03, squash: 1.08, hand_R: [0.40, 0.64, 0.06], hand_L: [0.42, 0.04, 0.0], head_pitch: -0.32, coat: -0.8}
+      - ms: 90
+        set: {weapon_pitch: -0.25, staff_side: -0.45, flare: 0.09, root: [0, 0.10, 0], bob: 0.02, squash: 1.05, hand_R: [0.40, 0.63, 0.06], hand_L: [0.42, 0.04, 0.0], head_pitch: -0.28, coat: -0.4}
+      - ms: 100
+        set: {weapon_pitch: -0.10, staff_side: -0.15, root: [0, 0.04, 0], hand_R: [0.40, 0.36, 0.26], coat: 0.3}
+      - ms: 110
+        set: {bob: -0.02, squash: 0.97, hand_R: [0.40, 0.20, 0.36], coat: 0.1}
+  # a skill: the staff is lifted straight up, held with the orb alight, and comes down
+  cast:
+    loop: false
+    keys:
+      - {ms: 80, set: {hand_R: [0.40, 0.20, 0.36]}}
+      - ms: 110
+        set: {bob: -0.03, squash: 0.95, lean: 0.08, hand_R: [0.40, 0.18, 0.34], hand_L: [0.34, 0.10, 0.10], head_pitch: 0.08, coat: -0.2}
+      - ms: 120
+        event: cast
+        set: {weapon_pitch: -0.15, flare: 0.13, bob: 0.03, squash: 1.05, lean: -0.06, hand_R: [0.38, 0.52, 0.28], hand_L: [0.40, 0.30, 0.16], head_pitch: -0.18, coat: 0.5}
+      - ms: 160
+        set: {weapon_pitch: -0.15, flare: 0.16, bob: 0.02, squash: 1.03, lean: -0.08, hand_R: [0.38, 0.54, 0.27], hand_L: [0.40, 0.32, 0.16], head_pitch: -0.20, coat: 0.3}
+      - ms: 160
+        set: {weapon_pitch: -0.15, flare: 0.11, bob: 0.02, squash: 1.02, lean: -0.06, hand_R: [0.38, 0.52, 0.28], hand_L: [0.40, 0.30, 0.16], head_pitch: -0.16, coat: 0.1}
+      - ms: 110
+        set: {bob: 0.0, lean: 0.0, hand_R: [0.40, 0.32, 0.32], hand_L: [0.38, 0.07, 0.03], head_pitch: -0.04}
+      - ms: 100
+        set: {hand_R: [0.40, 0.20, 0.36]}
+  # beaten: onto her back like the others; the staff falls from the hand and lies along the floor
+  down:
+    loop: false
+    keys:
+      - {ms: 70, set: {hand_R: [0.40, 0.20, 0.36]}}
+      - ms: 90
+        set: {weapon_pitch: 0.3, root: [0, 0, 0.02], lean: -0.35, bob: 0.03, squash: 1.05, hand_R: [0.45, 0.36, 0.20], hand_L: [0.45, 0.34, 0.06], head_pitch: -0.30,
+              foot_L: [0.16, 0.03, 0.07], foot_R: [0.16, 0, -0.02], coat: 0.6}
+      - ms: 100
+        set: {weapon_pitch: 0.7, root: [0, 0, 0.14], lean: -0.90, bob: -0.04, squash: 1.0, hand_R: [0.48, 0.38, 0.10], hand_L: [0.48, 0.36, 0.02], head_pitch: -0.35,
+              foot_L: [0.16, 0.08, 0.12], foot_R: [0.16, 0.03, 0.06], pitch_foot_L: -0.6, pitch_foot_R: -0.3, coat: 0.3}
+      - ms: 100
+        set: {weapon_pitch: 1.05, root: [0, 0, 0.26], lean: -1.30, bob: -0.08, squash: 0.94, hand_R: [0.50, 0.36, 0.02], hand_L: [0.50, 0.34, -0.02], head_pitch: -0.30,
+              foot_L: [0.16, 0.12, 0.18], foot_R: [0.16, 0.06, 0.15], pitch_foot_L: -1.0, pitch_foot_R: -0.8, coat: 0.0}
+      - ms: 120
+        set: {weapon_pitch: 1.34, root: [0, 0, 0.32], lean: -1.42, bob: -0.10, squash: 0.92, hand_R: [0.51, 0.29, -0.02], hand_L: [0.51, 0.26, -0.04], head_pitch: -0.45,
+              foot_L: [0.16, 0.03, 0.26], foot_R: [0.16, 0.0, 0.23], pitch_foot_L: -1.3, pitch_foot_R: -1.2, coat: -0.2}
+      - ms: 300
+        set: {weapon_pitch: 1.34, root: [0, 0, 0.32], lean: -1.36, bob: -0.09, squash: 0.96, hand_R: [0.51, 0.26, -0.02], hand_L: [0.51, 0.24, -0.04], head_pitch: -0.50,
+              foot_L: [0.16, 0.0, 0.26], foot_R: [0.16, 0.0, 0.23], pitch_foot_L: -1.3, pitch_foot_R: -1.2, coat: -0.1}

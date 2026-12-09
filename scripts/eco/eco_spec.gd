@@ -415,6 +415,8 @@ const HERO_RESTART_GAP := 0.5
 #   torch     nothing in sight to fight, TORCH_ROWS rows or more below the entrance, no torch
 #             within TORCH_GAP cells (rows + columns): it plants one on its cell. A hero that
 #             steps onto a torch gets 1 % of its full HP back, once each time it comes.
+#             Ours, not the original's (the user, 2026-12-10): no torch where the cell below is
+#             open - it stands on a floor, as a trap does, and would hang in the air in a shaft.
 # "Nothing in sight to fight" stands for a number the original's sight function hands back
 # that has to be 0; what exactly it means was not read.
 #

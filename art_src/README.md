@@ -101,12 +101,15 @@ python -m venv .venv; .venv\Scripts\pip install "spritekiln[fast]"
 .venv\Scripts\spritekiln godot specs/characters/trap_jaw/trap_jaw.yaml --project .. --dest assets/spritekiln
 ```
 
+魔法师同样两条，把 `warrior` 换成 `mage`。勇者放在地上的火把和桶（`torch`、`barrel`）和陷阱一样是单方向的小物件，照陷阱那两条把名字换掉；各只有一段循环（`burn`、`fuse`）。
+
 各职业自己的拿法和动作（共用身体不为某个职业改）：
 
 - 武器怎么拿写在职业规格里武器配件的 `pitch` 上。战士的斧在 `weapon_pitch` 接近 0 时（站、走）按方向另加倾角：侧面看和剑一样斜向前，正面、背面看时立起来、刃面转向镜头（`pulse(yaw*sx, …)`）；出手时 `weapon_pitch` 的绝对值超过 0.5，就只跟共用动作走。武器指着镜头时是一团暗色，换材质没有用。
 - 共用的某段动作不合适时，在职业规格的 `animations` 里把那一段整段重写（剑士的 `down`、战士的 `cast`）。举手的位置要在头的宽度以外（x 约 0.55），不然会被头挡住。
 
 - 职业自己才有的动作另起名字加在职业规格里。猎人的 `place`、`place_stakes`、`place_jaw` 是把木桶、一捆木桩、折起的兽夹放到脚前：手里的东西是规格里按通道 `prop` 显示的部件；事件 `place` 落在东西离手后的第一帧，从这一帧起由游戏画它自己的物件（`hero.gd` 的 `PLACE_CLIPS`、`place_delay`）。
+- 魔法师的杖另用一根不跟前臂转的骨头定方向（职业规格里重写配件的 `staff` 骨头，`inherit_rot: false`）：`weapon_pitch` 是向前倾多少，`staff_side` 是向侧面倾多少。她的出手三段、放技能、倒下都整段重写：不挥砍，杖头指向目标、光球闪一下（部件 `flare`，按通道 `flare` 显示），魔法弹由游戏画；事件和时间跟共用的出手一样。站和走只改了拿杖那只手的位置（在 `animations` 里只写要改的通道就行）。
 - 猎人的 `down` 是朝前趴下（把共用那段前后反过来），背上的木桶才不会戳进地面。
 
 改造型时先用 `spritekiln pose <规格> --dirs e,w` 看单帧，不到一秒出图。

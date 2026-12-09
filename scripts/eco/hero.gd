@@ -83,6 +83,7 @@ const LOOKS := {
 	"剣士": preload("res://assets/spritekiln/swordsman/swordsman.tscn"),
 	"戦士": preload("res://assets/spritekiln/warrior/warrior.tscn"),
 	"ハンター": preload("res://assets/spritekiln/hunter/hunter.tscn"),
+	"魔法使い": preload("res://assets/spritekiln/mage/mage.tscn"),
 }
 ## ART-009 / ECO-033. Skill -> the job's own clip for setting that thing down, where its sprites have one (the
 ## hunter: a keg, a bundle of stakes, a folded jaw trap). The clip's `place` event is the first frame without the

@@ -1,0 +1,65 @@
+name: barrel
+spritekiln: 1
+kind: character
+view: topdown
+size: 64
+directions: [s]
+palette: gothic
+camera: {pitch: 0, scale: 0.0288, center: [0, 0.60, 0]}
+shadow: null
+
+# The powder keg a hunter sets down (the same keg it carries on its back and brings round in `place`), standing on
+# the floor of its cell with the fuse lit. When it goes off the game draws the blast; this is only the keg.
+brief:
+  summary: A small wooden keg standing on end, two dark iron hoops, a rope fuse on its top with a spark at the end.
+  must_keep: [brown keg, two dark hoops, fuse with a spark]
+
+ramps:
+  keg:   ["#24120c", "#4a2814", "#7a4420", "#a8682e", "#d09848", "#e8b868"]
+  iron:  ["#0e0e12", "#22232a", "#3a3c46", "#565a66"]
+  rope:  ["#3a2a12", "#7a5a26", "#b08a40", "#d8b468"]
+  fire:  ["#c2410c", "#f0741a", "#ffa63a"]
+  heart: ["#ffe88a", "#fff8d8"]
+materials:
+  keg:   {ramp: keg, finish: matte}
+  iron:  {ramp: iron, finish: matte}
+  rope:  {ramp: rope, finish: matte}
+  fire:  {ramp: fire, emissive: true, band: 1, outline: false}
+  heart: {ramp: heart, emissive: true, band: 1, outline: false}
+
+channels:
+  root: [0, 0, 0]
+  spark: 0         # the spark on the fuse, -1 .. 1
+
+parts:
+  keg:
+    material: keg
+    prims:
+      - cylinder: {a: [0, 0.03, 0], b: [0, 0.47, 0], r: 0.185, round: 0.04}
+      - ellipsoid: {c: [0, 0.25, 0], r: [0.225, 0.21, 0.225]}
+  hoops:
+    material: iron
+    prims:
+      - cylinder: {a: [0, 0.095, 0], b: [0, 0.14, 0], r: 0.205}
+      - cylinder: {a: [0, 0.36, 0], b: [0, 0.405, 0], r: 0.205}
+  fuse:
+    material: rope
+    prims:
+      - cone: {a: [0.04, 0.46, 0.02], b: [0.13, 0.60, 0.02], r: [0.028, 0.022]}
+  spark:
+    material: fire
+    prims:
+      - sphere: {c: [0.14, 0.62, 0.02], r: "0.05 + 0.02*spark"}
+  spark_rays:
+    material: heart
+    priority: 3
+    prims:
+      - cone: {a: "[0.14 - 0.07 - 0.03*spark, 0.62, 0.06]", b: "[0.14 + 0.07 + 0.03*spark, 0.62, 0.06]", r: [0.03, 0.03]}
+      - cone: {a: "[0.14, 0.62 - 0.07 - 0.03*spark, 0.06]", b: "[0.14, 0.62 + 0.07 + 0.03*spark, 0.06]", r: [0.03, 0.03]}
+
+animations:
+  fuse:
+    frames: 4
+    ms: 90
+    channels:
+      spark: "sin(p)"
