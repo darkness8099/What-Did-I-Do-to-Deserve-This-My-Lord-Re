@@ -66,6 +66,8 @@ extends Node2D
 ##        --heroes=<s>:<who>,... (heroes come in at those times: w1 .. w11 is a whole wave of
 ##        the first original game's story, a plain number one hero of Eco.HERO_KINDS),
 ##        --hero-traps=<0|1> (ECO-033: the hunters' own traps, see Eco.HERO_TRAPS_ON),
+##        --hero-pool=<0|1> (ECO-034: the heroes' skills by job and tier, see Eco.HERO_POOL_ON;
+##        0: each hero's own row of the second game's table),
 ##        --traps=<kind>:<x>:<y>,... (ECO-033, for staging: a level-1 `stakes` or `jaw` trap
 ##        stands on that cell as soon as it is open; nobody set it),
 ##        --fight-mode=<0|1|2> (ECO-021, see Eco.HERO_FIGHT_MODE; --moss-ignores-heroes is 2),
@@ -180,6 +182,7 @@ var bolts: Array = []               ## ECO-032: wizards' bolts flying: {cell, di
 var barrels: Array = []             ## ECO-032: barrels set down: {cell, owner, phys, magic}
 var skill_counts := {}              ## ECO-032: skill name -> times used in this run
 var hero_traps := Eco.HERO_TRAPS_ON ## ECO-033: the hunters set their own traps (--hero-traps=0|1)
+var hero_pool := Eco.HERO_POOL_ON   ## ECO-034: a hero's skills come from its job and tier (--hero-pool=0|1); for heroes that come in after
 ## ECO-033: traps standing in the map: {kind, cell, owner, phys, left, hold, caught, hold_left, inside, node, clip, t, shown_at, fade}
 var traps: Array = []
 var trap_held := {}                 ## ECO-033: instance id of a creature a jaw trap holds -> true; the scene does not advance it
@@ -398,6 +401,8 @@ func _ready() -> void:
 			hero_skills = a.trim_prefix("--hero-skills=") != "0"
 		elif a.begins_with("--hero-traps="):
 			hero_traps = a.trim_prefix("--hero-traps=") != "0"
+		elif a.begins_with("--hero-pool="):
+			hero_pool = a.trim_prefix("--hero-pool=") != "0"
 		elif a.begins_with("--traps="):
 			for part in a.trim_prefix("--traps=").split(","):
 				var kxy := part.split(":")
@@ -1725,6 +1730,8 @@ func send_hero(k := 0, wave := 0) -> Node2D:
 			_party_seen[h.wave] = {}
 		h.seen = _party_seen[h.wave]          # one map for the heroes of a wave
 		h.skills_on = hero_skills             # ECO-032
+		if hero_pool and h.kind < Eco.HERO_TIER.size():   # ECO-034
+			h.skills = Rules.hero_pool_skills(h.job, Eco.HERO_TIER[h.kind])
 	_next_hero += 1
 	h.swung.connect(_on_hero_swung)
 	h.fell.connect(_on_hero_fell)

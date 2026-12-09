@@ -460,6 +460,33 @@ const HERO_SKILLS_ON := true
 # the player pulls one out by clicking its cell, for nothing, and what it held goes free;
 # traps stay when the wave is over (TRAP_STAYS), until used up or pulled.
 const HERO_TRAPS_ON := true
+# ECO-034 (design DES-003; the user on 2026-12-10: "先按这个方向吧"): the skill pool. OURS - the
+# original has no such rule, every hero there is a row written by hand; what follows keeps
+# what its rows mostly do (counted from the second game's table, see TASKS.md).
+#   - The torch is a thing every swordsman, fighter and wizard carries; a hunter does not (it
+#     carries traps). It is not one of a job's skills.
+#   - Each job has skills of its own, none shared with another job: the swordsman drain and
+#     tornado, the fighter spin and boost, the wizard volcano and heal, the hunter its traps,
+#     the bomb and the disguise.
+#   - Each job comes in three tiers. The tier says which of the job's skills a hero has and is
+#     the level of each (disguise is always level 1: its rows do not run weak to strong).
+#     Heroes of one job and one tier have the same skills.
+#   - Tier 3 is as tier 2, a level up (the user: whether it gets more is for later).
+# The AI's, not asked: tier 0, a hero with nothing but its torch (the very first one, as in
+# the original); which tier each of the nineteen heroes is (HERO_TIER: the first one 0, the
+# rest of the first two areas and the first two hunters 1, the others 2 - nobody is tier 3
+# yet). A hero keeps its own MP, spirit and bonus (HERO_SPIRIT).
+# Switched off, every hero has the skills of its row in HERO_SPIRIT, the second game's.
+const HERO_POOL_ON := true
+const HERO_POOL_TORCH: Array[String] = ["剣士", "戦士", "魔法使い"]
+const HERO_POOL := {
+	"剣士": [["drain"], ["drain", "tornado"], ["drain", "tornado"]],
+	"戦士": [["spin"], ["spin", "boost"], ["spin", "boost"]],
+	"魔法使い": [["volcano"], ["volcano", "heal"], ["volcano", "heal"]],
+	"ハンター": [["stakes", "disguise"], ["jaw", "bomb", "disguise"], ["stakes", "jaw", "bomb", "disguise"]],
+}
+const HERO_POOL_LEVEL_ONE: Array[String] = ["disguise", "torch"]
+const HERO_TIER: Array[int] = [0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2]
 const TRAP_SKILLS: Array[String] = ["stakes", "jaw"]
 const TRAP_ROWS := 3
 const TRAP_GAP := 6
@@ -507,43 +534,47 @@ const SKILL_NOT_DISGUISED: Array[String] = ["tornado", "volcano", "spin"]
 ## Used with spirit AT OR UNDER `need`; the others want it at or over.
 const SKILL_LOW: Array[String] = ["heal", "boost", "torch"]
 const SKILL_NAMES := {"tornado": "龍捲風", "volcano": "火山爆發", "spin": "迴旋斬", "bomb": "桶炸彈", "disguise": "變身", "drain": "吸取HP", "heal": "恢復", "stakes": "尖樁", "jaw": "捕獸夾", "boost": "攻擊力UP", "torch": "火炬"}
-## The second game's skill tables, levels 1 to 3 (level 2 is the strongest and 3 the weakest
-## in that game): physical power, magic power (a percent for drain), MP, spirit it costs
-## (negative: it gives), the spirit it needs, one more number (steps for tornado and
-## volcano), turns of cooldown.
+## The second game's skill tables: physical power, magic power (a percent for drain), MP,
+## spirit it costs (negative: it gives), the spirit it needs, one more number (steps for
+## tornado and volcano), turns of cooldown.
+## Levels here run 1 the weakest to 3 the strongest (ECO-034, as the third game and our traps
+## have it). The second game has 2 the strongest and 3 the weakest: for drain, spin, volcano,
+## tornado, heal, boost and bomb our 1, 2, 3 are that game's 3, 1, 2 - the rows only stand in
+## another order, no number is changed. Torch (three rows alike) and disguise (that game's 1
+## and 2 alike, its 3 asks 50 MP and less spirit) keep that game's order.
 const SKILLS := {
 	"drain": [
+		{"phys": 250, "magic": 30, "mp": 15, "cost": 100, "need": 200, "extra": 1, "cool": 15},
 		{"phys": 480, "magic": 40, "mp": 25, "cost": 500, "need": 600, "extra": 1, "cool": 15},
-		{"phys": 850, "magic": 50, "mp": 30, "cost": 500, "need": 600, "extra": 1, "cool": 15},
-		{"phys": 250, "magic": 30, "mp": 15, "cost": 100, "need": 200, "extra": 1, "cool": 15}],
+		{"phys": 850, "magic": 50, "mp": 30, "cost": 500, "need": 600, "extra": 1, "cool": 15}],
 	"spin": [
+		{"phys": 300, "magic": 0, "mp": 10, "cost": 90, "need": 200, "extra": 1, "cool": 0},
 		{"phys": 400, "magic": 0, "mp": 15, "cost": 500, "need": 500, "extra": 1, "cool": 0},
-		{"phys": 650, "magic": 0, "mp": 25, "cost": 500, "need": 500, "extra": 1, "cool": 0},
-		{"phys": 300, "magic": 0, "mp": 10, "cost": 90, "need": 200, "extra": 1, "cool": 0}],
+		{"phys": 650, "magic": 0, "mp": 25, "cost": 500, "need": 500, "extra": 1, "cool": 0}],
 	"volcano": [
+		{"phys": 0, "magic": 200, "mp": 15, "cost": 300, "need": 200, "extra": 8, "cool": 0},
 		{"phys": 0, "magic": 320, "mp": 25, "cost": 400, "need": 400, "extra": 6, "cool": 0},
-		{"phys": 0, "magic": 450, "mp": 35, "cost": 600, "need": 600, "extra": 10, "cool": 0},
-		{"phys": 0, "magic": 200, "mp": 15, "cost": 300, "need": 200, "extra": 8, "cool": 0}],
+		{"phys": 0, "magic": 450, "mp": 35, "cost": 600, "need": 600, "extra": 10, "cool": 0}],
 	"tornado": [
+		{"phys": 0, "magic": 170, "mp": 10, "cost": 200, "need": 200, "extra": 20, "cool": 0},
 		{"phys": 0, "magic": 240, "mp": 15, "cost": 400, "need": 400, "extra": 14, "cool": 0},
-		{"phys": 0, "magic": 350, "mp": 20, "cost": 600, "need": 600, "extra": 26, "cool": 0},
-		{"phys": 0, "magic": 170, "mp": 10, "cost": 200, "need": 200, "extra": 20, "cool": 0}],
+		{"phys": 0, "magic": 350, "mp": 20, "cost": 600, "need": 600, "extra": 26, "cool": 0}],
 	"heal": [
+		{"phys": 0, "magic": 60, "mp": 25, "cost": -500, "need": 600, "extra": 1, "cool": 15},
 		{"phys": 0, "magic": 120, "mp": 35, "cost": -500, "need": 600, "extra": 1, "cool": 15},
-		{"phys": 0, "magic": 250, "mp": 45, "cost": -500, "need": 500, "extra": 1, "cool": 15},
-		{"phys": 0, "magic": 60, "mp": 25, "cost": -500, "need": 600, "extra": 1, "cool": 15}],
+		{"phys": 0, "magic": 250, "mp": 45, "cost": -500, "need": 500, "extra": 1, "cool": 15}],
 	"boost": [
+		{"phys": 0, "magic": 0, "mp": 10, "cost": -500, "need": 10, "extra": 1, "cool": 0},
 		{"phys": 0, "magic": 0, "mp": 35, "cost": -900, "need": 150, "extra": 1, "cool": 0},
-		{"phys": 0, "magic": 0, "mp": 35, "cost": -900, "need": 300, "extra": 1, "cool": 0},
-		{"phys": 0, "magic": 0, "mp": 10, "cost": -500, "need": 10, "extra": 1, "cool": 0}],
+		{"phys": 0, "magic": 0, "mp": 35, "cost": -900, "need": 300, "extra": 1, "cool": 0}],
 	"torch": [
 		{"phys": 0, "magic": 0, "mp": 0, "cost": 10, "need": 300, "extra": 1, "cool": 10},
 		{"phys": 0, "magic": 0, "mp": 0, "cost": 10, "need": 300, "extra": 1, "cool": 10},
 		{"phys": 0, "magic": 0, "mp": 0, "cost": 10, "need": 300, "extra": 1, "cool": 10}],
 	"bomb": [
+		{"phys": 300, "magic": 300, "mp": 0, "cost": 300, "need": 500, "extra": 1, "cool": 5},
 		{"phys": 600, "magic": 600, "mp": 0, "cost": 350, "need": 550, "extra": 1, "cool": 10},
-		{"phys": 950, "magic": 950, "mp": 0, "cost": 350, "need": 550, "extra": 1, "cool": 10},
-		{"phys": 300, "magic": 300, "mp": 0, "cost": 300, "need": 500, "extra": 1, "cool": 5}],
+		{"phys": 950, "magic": 950, "mp": 0, "cost": 350, "need": 550, "extra": 1, "cool": 10}],
 	"disguise": [
 		{"phys": 0, "magic": 0, "mp": 0, "cost": -100, "need": 650, "extra": 1, "cool": 10},
 		{"phys": 0, "magic": 0, "mp": 0, "cost": -100, "need": 650, "extra": 1, "cool": 10},
@@ -563,26 +594,28 @@ const SKILLS := {
 ## their own bonus on every change of it, and the level of each skill they know (the second
 ## game's hero table; drain-MP and the meat are left out, see above). The hunters' `stakes`
 ## and `jaw` are ours (ECO-033) and are passed over while the traps are switched off.
+## The levels are written in our numbering (see SKILLS). With the skill pool on (ECO-034) the
+## `skills` of a row are not used: HERO_POOL and HERO_TIER give them.
 const HERO_SPIRIT: Array[Dictionary] = [
 	{"mp": 20, "morale": 750, "plus": -2, "skills": {"torch": 1}},
-	{"mp": 50, "morale": 350, "plus": 15, "skills": {"spin": 3, "torch": 1}},
-	{"mp": 100, "morale": 300, "plus": 5, "skills": {"boost": 1, "torch": 1}},
-	{"mp": 200, "morale": 250, "plus": 15, "skills": {"volcano": 3, "torch": 1}},
-	{"mp": 50, "morale": 160, "plus": 5, "skills": {"boost": 3, "torch": 1}},
-	{"mp": 80, "morale": 450, "plus": 5, "skills": {"volcano": 3, "torch": 1}},
-	{"mp": 65, "morale": 180, "plus": 1, "skills": {"drain": 3, "torch": 1}},
-	{"mp": 140, "morale": 520, "plus": -5, "skills": {"drain": 3, "tornado": 3, "torch": 1}},
-	{"mp": 90, "morale": 600, "plus": 15, "skills": {"spin": 3, "torch": 1}},
-	{"mp": 230, "morale": 350, "plus": 18, "skills": {"volcano": 3, "torch": 1}},
+	{"mp": 50, "morale": 350, "plus": 15, "skills": {"spin": 1, "torch": 1}},
+	{"mp": 100, "morale": 300, "plus": 5, "skills": {"boost": 2, "torch": 1}},
+	{"mp": 200, "morale": 250, "plus": 15, "skills": {"volcano": 1, "torch": 1}},
+	{"mp": 50, "morale": 160, "plus": 5, "skills": {"boost": 1, "torch": 1}},
+	{"mp": 80, "morale": 450, "plus": 5, "skills": {"volcano": 1, "torch": 1}},
+	{"mp": 65, "morale": 180, "plus": 1, "skills": {"drain": 1, "torch": 1}},
+	{"mp": 140, "morale": 520, "plus": -5, "skills": {"drain": 1, "tornado": 1, "torch": 1}},
+	{"mp": 90, "morale": 600, "plus": 15, "skills": {"spin": 1, "torch": 1}},
+	{"mp": 230, "morale": 350, "plus": 18, "skills": {"volcano": 1, "torch": 1}},
 	{"mp": 25, "morale": 550, "plus": 1, "skills": {"disguise": 1, "stakes": 1}},
-	{"mp": 45, "morale": 535, "plus": 17, "skills": {"drain": 3, "disguise": 2, "stakes": 1}},
-	{"mp": 100, "morale": 850, "plus": 13, "skills": {"spin": 3, "boost": 1, "torch": 1}},
-	{"mp": 110, "morale": 310, "plus": 10, "skills": {"drain": 1, "volcano": 1, "torch": 1}},
-	{"mp": 85, "morale": 550, "plus": -10, "skills": {"spin": 1, "boost": 1, "torch": 1}},
-	{"mp": 150, "morale": 500, "plus": -8, "skills": {"volcano": 1, "heal": 1, "torch": 1}},
-	{"mp": 100, "morale": 900, "plus": -15, "skills": {"tornado": 3, "torch": 1}},
-	{"mp": 10, "morale": 780, "plus": 25, "skills": {"bomb": 1, "disguise": 1, "jaw": 1}},
-	{"mp": 10, "morale": 430, "plus": 25, "skills": {"bomb": 1, "disguise": 2, "jaw": 1}},
+	{"mp": 45, "morale": 535, "plus": 17, "skills": {"drain": 1, "disguise": 2, "stakes": 1}},
+	{"mp": 100, "morale": 850, "plus": 13, "skills": {"spin": 1, "boost": 2, "torch": 1}},
+	{"mp": 110, "morale": 310, "plus": 10, "skills": {"drain": 2, "volcano": 2, "torch": 1}},
+	{"mp": 85, "morale": 550, "plus": -10, "skills": {"spin": 2, "boost": 2, "torch": 1}},
+	{"mp": 150, "morale": 500, "plus": -8, "skills": {"volcano": 2, "heal": 2, "torch": 1}},
+	{"mp": 100, "morale": 900, "plus": -15, "skills": {"tornado": 1, "torch": 1}},
+	{"mp": 10, "morale": 780, "plus": 25, "skills": {"bomb": 2, "disguise": 1, "jaw": 1}},
+	{"mp": 10, "morale": 430, "plus": 25, "skills": {"bomb": 2, "disguise": 2, "jaw": 1}},
 ]
 # ECO-022: attack and defence as the second original game's in-game book prints them for the
 # moss, the insect and the lizard man (the first game's family pages give the same attacks).

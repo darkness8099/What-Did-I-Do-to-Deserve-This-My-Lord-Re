@@ -929,6 +929,20 @@ static func boosted(atk: int, layers: int) -> int:
 	return atk << clampi(layers, 0, Eco.BOOST_LAYERS)
 
 
+## ECO-034, the skill pool: what a hero of `job` and `tier` (0 .. 3) knows, skill -> level.
+## Tier 0 is the torch alone; a job that is not in the pool knows nothing.
+static func hero_pool_skills(job: String, tier: int) -> Dictionary:
+	var out := {}
+	if Eco.HERO_POOL_TORCH.has(job):
+		out["torch"] = 1
+	if tier < 1 or not Eco.HERO_POOL.has(job):
+		return out
+	var t: int = mini(tier, (Eco.HERO_POOL[job] as Array).size())
+	for s: String in Eco.HERO_POOL[job][t - 1]:
+		out[s] = 1 if Eco.HERO_POOL_LEVEL_ONE.has(s) else t
+	return out
+
+
 ## Skill `skill_name` at `level` (1 .. 3) can be used as far as the hero itself goes: off
 ## cooldown, the MP, the spirit on the right side of what it needs, and spirit + bonus
 ## covering what it costs. (Its own condition in the map is the scene's to check.)
