@@ -457,6 +457,9 @@ func load_map(kind: String, seed := Eco.GEN_SEED) -> void:
 	burrowers.clear()
 	dens.clear()
 	heroes.clear()
+	traps.clear()                       # ECO-033: their sprites went with the world just freed
+	trap_held.clear()
+	_trap_pending = _trap_plan.duplicate()
 	hero_brought = 0
 	grid = Grid.new()
 	map_info = {}
@@ -2355,8 +2358,8 @@ func _skill_does(h: Node2D, s: String, row: Dictionary, level: int) -> bool:
 			# ECO-033 (ours; the conditions are the AI's first values, see eco_spec.gd)
 			if h.mode == Hero.Mode.CHASE or h.cell.y - h.entry.y < Eco.TRAP_ROWS or not _calm(h):
 				return false
-			if torches.has(h.cell):
-				return false
+			if torches.has(h.cell) or grid.is_open(h.cell + Vector2i(0, 1)):
+				return false                  # a trap stands on a floor: not in a shaft, where the cell below is open
 			for b: Dictionary in barrels:
 				if b.cell == h.cell:
 					return false

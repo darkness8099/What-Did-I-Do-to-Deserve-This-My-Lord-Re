@@ -26,6 +26,9 @@ var _visited: Dictionary = {}
 var _watched: Dictionary = {}
 
 
+const TRAP_GONE_AFTER := 1.0       ## ECO-033: seconds that cover a trap's last clip and its fading away
+
+
 func _check(ok: bool, what: String) -> void:
 	_checks += 1
 	if not ok:
@@ -96,6 +99,7 @@ func run(main: Node) -> int:
 	main.fight_mode = Eco.HERO_FIGHT_MODE
 	_scene_hero_code(main)
 	_scene_overlord(main)
+	_scene_traps(main)
 	_hero_walk_code()
 	print("[eco-selftest] %d checks, %d failures" % [_checks, _fails])
 	return _fails
@@ -2346,6 +2350,105 @@ func _scene_hero_code(main: Node) -> void:
 	for x: Node2D in main.heroes.duplicate():
 		if x.present:
 			x.hurt(99999)
+	main.load_map("small")
+
+
+## ECO-033: the hunters' two traps (ours, DES-005). The numbers are the first values of eco_spec.gd.
+func _scene_traps(main: Node) -> void:
+	main.load_map("small")
+	main.trap_counts.clear()
+	var stakes: Dictionary = Eco.SKILLS.stakes[0]
+	var jaw: Dictionary = Eco.SKILLS.jaw[0]
+	# --- stakes: a blow for each creature that comes onto them, and they wear out
+	var c := Vector2i(3, 4)
+	main._set_trap("stakes", c, stakes, null)
+	var put: bool = main.put_creature("ant", c)
+	if not put or main.ants.size() != 1 or main.traps.size() != 1:
+		_check(false, "a set of stakes and an ant unit can be put on a tunnel cell of the small map")
+		return
+	var a: Node2D = main.ants[0]
+	var t: Dictionary = main.traps[0]
+	var hp0: int = a.hp
+	var blow: int = Rules.damage_parts(int(stakes.phys), Rules.level_stat("ant", a.level, "def"), 0, 0)
+	_run(main, 0.05)
+	var hp1: int = a.hp
+	_check(hp0 - hp1 == blow and blow < hp0 and t.left == int(stakes.extra) - 1 and not main._trapped(a) and int(main.trap_counts.get("hits_stakes", 0)) == 1,
+		"an ant unit on a set of stakes takes their blow once (%d of %d HP) and is not held; the stakes last one creature fewer" % [blow, hp0])
+	_run(main, 0.2)
+	_check(a.hp == hp1 and t.left == int(stakes.extra) - 1, "standing on them it is not struck again")
+	t.left = 1
+	main.put_creature("ant", c)
+	_run(main, 0.05)
+	_check(t.left == 0 and main.ants.size() == 2 and main.ants[1].hp < Eco.ANT_HP_INITIAL, "another unit that comes onto them takes the blow too, and the stakes' last use is gone")
+	_run(main, TRAP_GONE_AFTER)
+	_check(main.traps.is_empty() and int(main.trap_counts.get("used_up", 0)) == 1 and main.ledger_total() == main.initial_total,
+		"used up, the stakes are gone; the books balance")
+	# --- jaw trap: a heavy blow and a hold, the first creature only
+	main.load_map("small")
+	_check(main.traps.is_empty() and main.trap_held.is_empty(), "loading a map leaves no trap behind")
+	main.trap_counts.clear()
+	var j := Vector2i(9, 4)
+	main._set_trap("jaw", j, jaw, null)
+	main.put_creature("ant", j)
+	a = main.ants[0]
+	hp0 = a.hp
+	blow = Rules.damage_parts(int(jaw.phys), Rules.level_stat("ant", a.level, "def"), 0, 0)
+	_run(main, 0.05)
+	var at: Vector2 = a.pos
+	_check(hp0 - a.hp == blow and a.alive and main._trapped(a) and int(main.trap_counts.get("caught", 0)) == 1,
+		"an ant unit on a jaw trap takes its blow (%d of %d HP) and is held" % [blow, hp0])
+	main.put_creature("ant", j)
+	var second: Node2D = main.ants[1]
+	_run(main, float(jaw.extra) * 0.5)
+	_check(a.pos == at and a.alive and main._trapped(a) and main.traps.size() == 1 and second.hp == Eco.ANT_HP_INITIAL and not main._trapped(second),
+		"half its time on, the unit has not moved; a second unit on the same cell is neither struck nor held")
+	_run(main, float(jaw.extra) * 0.5 + 0.2)
+	_check(not main._trapped(a) and a.alive and main.trap_held.is_empty(), "its time up, the trap lets the unit go")
+	_run(main, TRAP_GONE_AFTER)
+	_check(main.traps.is_empty() and int(main.trap_counts.get("used_up", 0)) == 1, "and the trap is gone: it holds one creature, once")
+	_run(main, 4.0)
+	_check(a.pos != at or not a.alive, "the unit it let go moves again")
+	# --- a tier-three creature out in the tunnel, and the player pulling a trap out
+	main.load_map("small")
+	main.trap_counts.clear()
+	main._set_trap("jaw", j, jaw, null)
+	main.put_creature("t3", j)
+	var b: Node2D = main.burrowers[0] if main.burrowers.size() == 1 else null
+	if b == null:
+		_check(false, "a tier-three creature can be put on a tunnel cell")
+		return
+	hp0 = b.hp
+	blow = Rules.damage_parts(int(jaw.phys), Rules.level_stat("t3", b.level, "def"), 0, 0)
+	_run(main, 0.05)
+	_check(hp0 - b.hp == blow and main._trapped(b), "a tier-three creature out in the tunnel is struck (%d of %d HP) and held the same way" % [blow, hp0])
+	_check(not main._pull_trap(Vector2i(2, 4)), "a click on a cell without a trap pulls nothing")
+	_check(main._pull_trap(j) and not main._trapped(b) and main.traps.is_empty() and int(main.trap_counts.get("pulled", 0)) == 1
+		and main.ledger_total() == main.initial_total,
+		"the player pulls the trap out: it is gone at once and what it held is free; the books balance")
+	# --- who sets them: a hunter that knows the skill, only with the traps switched on
+	var skills_were: bool = main.hero_skills
+	main.hero_skills = true
+	var set_on := 0
+	var set_off := 0
+	for on: bool in [true, false]:
+		main.load_map("gen", Eco.GEN_SEED)
+		main.trap_counts.clear()
+		main.hero_traps = on
+		main.demo_on = true
+		_run(main, 30.0)
+		main.send_hero(10)
+		_run(main, 40.0)
+		if on:
+			set_on = int(main.trap_counts.get("set_stakes", 0))
+		else:
+			set_off = int(main.trap_counts.get("set_stakes", 0)) + main.traps.size()
+		for x: Node2D in main.heroes.duplicate():
+			if x.present:
+				x.hurt(99999)
+	main.hero_traps = Eco.HERO_TRAPS_ON
+	main.hero_skills = skills_were
+	main.demo_on = false
+	_check(set_on >= 1 and set_off == 0, "a hunter with the stakes sets them on its way through the demo map (%d in 40 s); with the traps switched off it sets none" % set_on)
 	main.load_map("small")
 
 

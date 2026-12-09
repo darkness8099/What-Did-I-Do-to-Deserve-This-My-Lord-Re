@@ -451,7 +451,8 @@ const HERO_SKILLS_ON := true
 # the two with one the jaw trap.
 # The AI's first values, none of them from the original and none tuned: every number in the
 # two rows of SKILLS; a hunter sets one on its own cell when nothing is in sight to fight, it
-# is not on a chase, it stands TRAP_ROWS rows or more below the entrance and no other trap is
+# is not on a chase, it stands TRAP_ROWS rows or more below the entrance, its cell has a floor
+# (the cell below is not open: in a shaft a trap would hang in the air) and no other trap is
 # within TRAP_GAP cells (rows + columns); a trap needs no spirit and no MP, only its cooldown;
 # a creature is "on" the cell within TRAP_REACH cells of its centre; heroes walk over traps;
 # the player pulls one out by clicking its cell, for nothing, and what it held goes free;
