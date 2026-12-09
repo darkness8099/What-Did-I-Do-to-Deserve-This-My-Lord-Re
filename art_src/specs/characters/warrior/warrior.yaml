@@ -1,0 +1,138 @@
+spritekiln: 1
+name: warrior
+extends: ../hero_base/hero_base.yaml
+remove: [use.hair]          # the helm covers the head; the picture shows no hair under it
+
+# The warrior, after the design picture the user sent on 2026-12-09 (splash.png, seen from the front).
+# The picture gives the elements and colours; the body is the shared small one and the pose is the game's.
+brief:
+  summary: A burly warrior in a crimson coat with gold trim, a steel helm with a short red crest, big steel pauldrons and gauntlets, a dark fur collar and a one-handed axe.
+  reference: splash.png (seen from s; taller proportions than the sprite, only its elements and colours are used)
+  proportions: "the shared small body: about two heads tall, broad trunk, very short legs; the broadest of the heroes"
+  head: "open-faced steel helm with a gold lip and a short red crest; a short dark beard round the jaw, two tall dark eyes, no nose"
+  must_keep: [steel helm with gold lip and red crest, crimson coat with gold border, steel pauldrons with gold rim, steel gauntlets, dark brown fur collar, broad-bladed axe, beard]
+  simplify: [the quilting and the buttons vanish (one gold line down the front), the rivets vanish, the cream collar vanishes, the fur is a collar and not a whole mantle, the crest is short]
+  palette_notes: [crimson, steel grey, gold trim, dark brown fur, brown leather, dark brown trousers]
+
+ramps:
+  tunic:   ["#24080c", "#4e1218", "#7a1c22", "#a22a2c", "#c8483e", "#e88468"]
+  gold:    ["#2a1a08", "#6a4614", "#a87a24", "#d8aa40", "#f0d070", "#fff2b8"]
+  fur:     ["#0c0706", "#1e120c", "#342014", "#4a2e1c", "#624028"]
+  plume:   ["#3a0a0c", "#7a1418", "#b02420", "#d84030", "#f06a4a"]
+  beard:   ["#2a140c", "#4e2812", "#74401e", "#96582c"]
+  pants:   ["#140c0a", "#2c1a14", "#44291e", "#5e3c2a", "#7a5238"]
+  leather: ["#1c0e0a", "#44241a", "#6e3e2a", "#96603e", "#c08a5a"]
+  wood:    ["#1c0e0a", "#44241a", "#6e3e2a", "#96603e", "#c08a5a", "#d8a878"]
+  eye:     ["#140c0a", "#2c1a14"]
+  fx_core: ["#ffffff"]          # the trail of the axe: pale steel
+  fx_mid:  ["#e6ecf4"]
+  fx_tail: ["#9fb0c6"]
+
+materials:
+  cloth:   {ramp: tunic, finish: soft}
+  gold:    {ramp: gold, finish: metal}
+  steel:   {ramp: steel, finish: metal, edge_highlight: true}
+  fur:     {ramp: fur, finish: matte}
+  plume:   {ramp: plume, finish: matte}
+  beard:   {ramp: beard, finish: matte}
+  pants:   {ramp: pants, finish: matte}
+  leather: {ramp: leather, bands: [1, 3]}
+  wood:    {ramp: wood, finish: matte, bands: [2, 5]}
+  ink:     {ramp: eye, emissive: true, band: 0, outline: false}
+
+use:
+  - {kit: head, at: head, with: {width: 1.1, jaw: 0.6, chin: 0.3, nose: 0, ears: 0}}
+  - {kit: helmet, as: helmet, at: head, with: {crest: 0.055, nasal: false, opening: 0.38, low: 0.07, brow: 0.235, trim: true}}
+  # A double-bit axe. Carried like the shared sword (leaning forward) when seen from the side; seen from the front or
+  # the back the haft stands up and the bits turn to the camera, or the head would point at the viewer and read as a
+  # dark lump. In a blow (|weapon_pitch| over 0.5) it follows the shared clips unchanged.
+  - {kit: axe, as: axe, at: wrist_R, with: {length: 0.60, reach: 0.25, head: 0.36, double: true, tilt: 0.0, cheat: 1.57,
+      roll: "1.57*pulse(yaw*sx, 180, 60)",
+      pitch: "weapon_pitch - 1.0*(pulse(yaw*sx, 0, 60) + pulse(yaw*sx, 180, 60))*clamp(1 - abs(weapon_pitch)/0.5, 0, 1)"}}
+
+parts:
+  torso:           # broader than the shared one
+    prims:
+      - ellipsoid: {c: [0, 0.03, 0], r: [0.18, 0.11, 0.135]}
+      - ellipsoid: {c: [0, 0.17, 0.0], r: [0.185, 0.13, 0.13]}
+      - ellipsoid: {c: [0, 0.31, 0.0], r: [0.215, 0.11, 0.135]}
+    paint:
+      - material: gold          # the front edge of the coat
+        prims:
+          - box: {c: [0, 0.2, 0.2], half: [0.016, 0.3, 0.2]}
+  coat:            # to the middle of the thigh, so the boots show
+    prims:
+      - cone: {a: [0, 0.05, -0.01], b: [0, -0.12, -0.01], r: [0.18, 0.215]}
+    cut:
+      - plane: {n: [0, -1, 0], at: 0.125}
+    paint:
+      - material: gold          # the border of the coat
+        prims:
+          - box: {c: [0, -0.105, 0], half: [0.5, 0.025, 0.5]}
+      - material: gold
+        prims:
+          - box: {c: [0, -0.03, 0.2], half: [0.016, 0.10, 0.2]}
+  boot_L:
+    material: leather
+  buckle:
+    material: gold
+    space: pelvis
+    priority: 2
+    prims:
+      - box: {c: [0, 0.083, 0.185], half: [0.045, 0.035, 0.02]}
+  fur:             # a thick collar round the neck, lower at the back, two lobes down the chest
+    material: fur
+    space: pelvis
+    prims:
+      - ellipsoid: {c: [0, 0.385, -0.01], r: [0.215, 0.07, 0.155]}
+      - ellipsoid: {c: [0, 0.33, -0.09], r: [0.19, 0.10, 0.08]}
+      - ellipsoid: {c: [0.105, 0.315, 0.085], r: [0.085, 0.085, 0.06]}
+      - ellipsoid: {c: [-0.105, 0.315, 0.085], r: [0.085, 0.085, 0.06]}
+  furcap_L:        # the fur shows under the rim of the pauldron
+    material: fur
+    space: shoulder_L
+    prims:
+      - ellipsoid: {c: [0.045, -0.02, 0], r: [0.135, 0.055, 0.13]}
+  pauldron_L:      # a big round steel cap with a gold rim
+    material: steel
+    space: shoulder_L
+    prims:
+      - ellipsoid: {c: [0.04, 0.03, 0], r: [0.14, 0.105, 0.135]}
+    cut:
+      - plane: {n: [0, -1, 0], at: 0.03}
+    paint:
+      - material: gold
+        prims:
+          - box: {c: [0, -0.01, 0], half: [0.3, 0.022, 0.3]}
+  arm_L:           # a crimson sleeve into a steel gauntlet
+    paint:
+      - material: steel
+        prims:
+          - sphere: {c: "@wrist_L", r: 0.185}
+  hand_L:
+    material: steel
+  beard:
+    material: beard
+    space: head
+    prims:
+      - ellipsoid: {c: [0, 0.035, 0.055], r: [0.105, 0.05, 0.075]}
+
+animations:
+  # the shared clip with the axe lifted overhead: a war cry
+  cast:
+    loop: false
+    keys:
+      - {ms: 80, set: {hand_R: [0.37, 0.085, 0.12]}}
+      - ms: 110
+        set: {bob: -0.03, squash: 0.95, lean: 0.10, hand_R: [0.34, 0.12, 0.20], hand_L: [0.34, 0.10, 0.10], head_pitch: 0.08, coat: -0.2}
+      - ms: 120
+        event: cast
+        set: {weapon_pitch: 1.2, bob: 0.03, squash: 1.05, lean: -0.08, hand_R: [0.56, 0.86, 0.06], hand_L: [0.42, 0.17, -0.04], head_pitch: -0.18, coat: 0.5}
+      - ms: 160
+        set: {weapon_pitch: 1.2, bob: 0.02, squash: 1.03, lean: -0.10, hand_R: [0.56, 0.90, 0.04], hand_L: [0.43, 0.18, -0.05], head_pitch: -0.20, coat: 0.3}
+      - ms: 160
+        set: {weapon_pitch: 1.2, bob: 0.02, squash: 1.02, lean: -0.08, hand_R: [0.56, 0.86, 0.06], hand_L: [0.42, 0.17, -0.04], head_pitch: -0.16, coat: 0.1}
+      - ms: 110
+        set: {bob: 0.0, lean: 0.0, hand_R: [0.34, 0.30, 0.14], hand_L: [0.38, 0.07, 0.03], head_pitch: -0.04}
+      - ms: 100
+        set: {hand_R: [0.37, 0.085, 0.12]}

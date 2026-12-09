@@ -65,6 +65,9 @@ extends Node2D
 ##        --demo, --grid, --small, --zoom, --seed=<n>, --selftest, --log,
 ##        --heroes=<s>:<who>,... (heroes come in at those times: w1 .. w11 is a whole wave of
 ##        the first original game's story, a plain number one hero of Eco.HERO_KINDS),
+##        --hero-traps=<0|1> (ECO-033: the hunters' own traps, see Eco.HERO_TRAPS_ON),
+##        --traps=<kind>:<x>:<y>,... (ECO-033, for staging: a level-1 `stakes` or `jaw` trap
+##        stands on that cell as soon as it is open; nobody set it),
 ##        --fight-mode=<0|1|2> (ECO-021, see Eco.HERO_FIGHT_MODE; --moss-ignores-heroes is 2),
 ##        --dig-power[=<n>] (ECO-024: digging power on, starting with n; default
 ##        Eco.DIG_POWER_START),
@@ -125,6 +128,14 @@ const Den := preload("res://scripts/eco/den.gd")
 const Hero := preload("res://scripts/eco/hero.gd")
 const SelfTest := preload("res://scripts/eco/eco_selftest.gd")
 const MapGen := preload("res://scripts/eco/eco_mapgen.gd")
+## ECO-033: the traps' own sprites (art_src/specs/characters/trap_stakes, trap_jaw).
+const TRAP_SCENES := {
+	"stakes": preload("res://assets/spritekiln/trap_stakes/trap_stakes.tscn"),
+	"jaw": preload("res://assets/spritekiln/trap_jaw/trap_jaw.tscn"),
+}
+const TRAP_NAMES := {"stakes": "尖桩", "jaw": "兽夹"}
+const TRAP_FLOOR_Y := 0.43          ## cells below the cell centre: the floor a trap stands on (as the heroes' sprites)
+const TRAP_CLIP_SECONDS := {"hit": 0.18, "worn_hit": 0.18, "spring": 0.30}   ## how long a trap's own clips take (their specs)
 
 const VIEW_ZOOM: Array[float] = [1.0, 0.75, 1.3, 0.0]   ## 0: fit the whole map
 const VIEW_NAME: Array[String] = ["默认 64 px/格", "小一档 48 px/格", "放大 83 px/格", "全图"]
@@ -161,6 +172,14 @@ var whirls: Array = []              ## ECO-032: tornado whirls on their way: {w 
 var bolts: Array = []               ## ECO-032: wizards' bolts flying: {cell, dir, magic, owner, wait, fresh}
 var barrels: Array = []             ## ECO-032: barrels set down: {cell, owner, phys, magic}
 var skill_counts := {}              ## ECO-032: skill name -> times used in this run
+var hero_traps := Eco.HERO_TRAPS_ON ## ECO-033: the hunters set their own traps (--hero-traps=0|1)
+## ECO-033: traps standing in the map: {kind, cell, owner, phys, left, hold, caught, hold_left, inside, node, clip, t, shown_at, fade}
+var traps: Array = []
+var trap_held := {}                 ## ECO-033: instance id of a creature a jaw trap holds -> true; the scene does not advance it
+var trap_counts := {}               ## ECO-033: set / hits / caught / slain / pulled / used_up in this run
+var _trap_layer: Node2D
+var _trap_plan: Array = []          ## --traps: [kind, cell]
+var _trap_pending: Array = []       ## those of the plan not yet standing
 var _lord: Node2D                   ## his placeholder look
 var _lord_want := Vector2i(-1, -1)  ## --overlord=x,y: he is put there as soon as that cell is open and no hero is in
 var _lose_panel: ColorRect
@@ -367,6 +386,13 @@ func _ready() -> void:
 			hero_orig = a.trim_prefix("--hero-rules=") != "wiki"
 		elif a.begins_with("--hero-skills="):
 			hero_skills = a.trim_prefix("--hero-skills=") != "0"
+		elif a.begins_with("--hero-traps="):
+			hero_traps = a.trim_prefix("--hero-traps=") != "0"
+		elif a.begins_with("--traps="):
+			for part in a.trim_prefix("--traps=").split(","):
+				var kxy := part.split(":")
+				if kxy.size() == 3 and TRAP_SCENES.has(kxy[0]):
+					_trap_plan.append([kxy[0], Vector2i(int(kxy[1]), int(kxy[2]))])
 		elif a == "--dig-power" or a.begins_with("--dig-power="):
 			dig_power_on = true
 			if a.contains("="):
@@ -487,6 +513,9 @@ func load_map(kind: String, seed := Eco.GEN_SEED) -> void:
 	_skill_layer.z_index = 4
 	_skill_layer.draw.connect(_draw_skills)
 	_world.add_child(_skill_layer)
+	_trap_layer = Node2D.new()          # ECO-033: the traps' sprites, over the creatures they close on
+	_trap_layer.z_index = 4
+	_world.add_child(_trap_layer)
 	fx = Node2D.new()
 	fx.set_script(FxScript)
 	fx.z_index = 20
@@ -610,6 +639,8 @@ func do_reset() -> void:
 	heroes.clear()
 	_clear_skill_things()
 	skill_counts.clear()
+	trap_counts.clear()
+	_trap_pending = _trap_plan.duplicate()
 	initial_total -= hero_brought     # the soil goes back to what it held; so does the total
 	hero_brought = 0
 	hero_damage.clear()
@@ -2119,6 +2150,7 @@ func _clear_skill_things() -> void:
 	whirls.clear()
 	bolts.clear()
 	barrels.clear()
+	_clear_traps()
 	if _skill_layer != null:
 		_skill_layer.queue_redraw()
 
@@ -2144,33 +2176,39 @@ func _foes_round(c: Vector2i, half: int) -> int:
 ## creature's own defence of that kind. `h`: the hero it counts for (may be gone). Returns
 ## how many it struck; `only_one` stops after the first.
 func _strike_cell(h: Variant, at: Vector2i, phys: int, magic: int, only_one := false) -> int:
-	var by: Node2D = h if h != null and is_instance_valid(h) else null
 	var n := 0
 	for t in hero_foes_at(at):
-		var tribe := "moss" if t.get_script() == Moss else ("ant" if t.get_script() == Ant else "t3")
-		var dmg := Rules.damage_parts(phys, Rules.level_stat(tribe, t.level, "def"), magic, Rules.level_stat(tribe, t.level, "res"))
-		var slain := false
-		if tribe == "moss":
-			var got: int = t.bitten(dmg)
-			t.flinch()
-			if got >= 0:
-				_return_to_soil(t.cell, t.position, got, "slain(moss %d at %d,%d)" % [t.uid, t.cell.x, t.cell.y])
-				counts.slain_moss += 1
-				slain = true
-		elif tribe == "ant":
-			var before: int = t.members
-			t.hurt(dmg)
-			counts.slain_ants += before - (t.members if t.alive else 0)
-			slain = not t.alive
-		else:
-			t.hurt(dmg)
-			slain = not t.alive
-		if slain and by != null:
-			by.kills += 1
+		_strike_foe(h, t, phys, magic)
 		n += 1
 		if only_one:
 			break
 	return n
+
+
+## Creature `t` takes such a blow. Returns whether it killed it.
+func _strike_foe(h: Variant, t: Node2D, phys: int, magic: int) -> bool:
+	var by: Node2D = h if h != null and is_instance_valid(h) else null
+	var tribe := "moss" if t.get_script() == Moss else ("ant" if t.get_script() == Ant else "t3")
+	var dmg := Rules.damage_parts(phys, Rules.level_stat(tribe, t.level, "def"), magic, Rules.level_stat(tribe, t.level, "res"))
+	var slain := false
+	if tribe == "moss":
+		var got: int = t.bitten(dmg)
+		t.flinch()
+		if got >= 0:
+			_return_to_soil(t.cell, t.position, got, "slain(moss %d at %d,%d)" % [t.uid, t.cell.x, t.cell.y])
+			counts.slain_moss += 1
+			slain = true
+	elif tribe == "ant":
+		var before: int = t.members
+		t.hurt(dmg)
+		counts.slain_ants += before - (t.members if t.alive else 0)
+		slain = not t.alive
+	else:
+		t.hurt(dmg)
+		slain = not t.alive
+	if slain and by != null:
+		by.kills += 1
+	return slain
 
 
 ## hero.gd `bolt_at`: the way a wizard shoots along a line, or null.
@@ -2195,6 +2233,8 @@ func _hero_skill(h: Node2D) -> String:
 		if not h.skills.has(s):
 			continue
 		if h.disguise > 0 and Eco.SKILL_NOT_DISGUISED.has(s):
+			continue
+		if Eco.TRAP_SKILLS.has(s) and not hero_traps:
 			continue
 		var level: int = h.skills[s]
 		if not Rules.hero_skill_ready(s, level, h.morale, h.morale_plus, h.mp, int(h.cool.get(s, 0))):
@@ -2263,7 +2303,8 @@ func _skill_does(h: Node2D, s: String, row: Dictionary, level: int) -> bool:
 		"bomb":
 			if h.bomb_rest > 0 or h.mode == Hero.Mode.CHASE or _foes_round(h.cell, 2) < 2:
 				return false
-			barrels.append({"cell": h.cell, "owner": h, "phys": int(row.phys), "magic": int(row.magic)})
+			# ECO-033: with a clip of its own for it (the hunter), the barrel shows once it stands on the floor
+			barrels.append({"cell": h.cell, "owner": h, "phys": int(row.phys), "magic": int(row.magic), "shown_at": sim_time + h.place_delay(s)})
 			h.bomb_turns = Eco.BOMB_TURNS
 			h.bomb_rest = Eco.BOMB_REST
 			return true
@@ -2310,6 +2351,20 @@ func _skill_does(h: Node2D, s: String, row: Dictionary, level: int) -> bool:
 					return false
 			torches.append(h.cell)
 			return true
+		"stakes", "jaw":
+			# ECO-033 (ours; the conditions are the AI's first values, see eco_spec.gd)
+			if h.mode == Hero.Mode.CHASE or h.cell.y - h.entry.y < Eco.TRAP_ROWS or not _calm(h):
+				return false
+			if torches.has(h.cell):
+				return false
+			for b: Dictionary in barrels:
+				if b.cell == h.cell:
+					return false
+			for t: Dictionary in traps:
+				if absi(t.cell.x - h.cell.x) + absi(t.cell.y - h.cell.y) < Eco.TRAP_GAP:
+					return false
+			_set_trap(s, h.cell, row, h, h.place_delay(s))
+			return true
 	return false
 
 
@@ -2341,8 +2396,171 @@ func _on_hero_fuse_out(h: Node2D) -> void:
 	_skill_layer.queue_redraw()
 
 
+# ------------------------------------------------------------------ the hunters' traps (ECO-033)
+
+## A trap of `kind` on cell `c` with the numbers of the skill row `row`. `owner`: the hero that
+## set it, null for a staged one. It stands - shows and can go off - `delay` seconds from now.
+func _set_trap(kind: String, c: Vector2i, row: Dictionary, owner: Variant, delay := 0.0) -> void:
+	var node: AnimatedSprite2D = TRAP_SCENES[kind].instantiate()
+	node.process_mode = Node.PROCESS_MODE_DISABLED       # posed from here, on the simulation's clock
+	node.position = (Spec.center(c) + Vector2(0, TRAP_FLOOR_Y)) * Spec.CELL_PX
+	node.visible = false
+	_trap_layer.add_child(node)
+	traps.append({"kind": kind, "cell": c, "owner": owner, "phys": int(row.phys),
+		"left": int(row.extra) if kind == "stakes" else 1, "hold": float(row.extra) if kind == "jaw" else 0.0,
+		"caught": null, "hold_left": 0.0, "inside": {}, "node": node, "clip": "set", "t": 0.0,
+		"shown_at": sim_time + delay, "fade": -1.0})
+	trap_counts["set_" + kind] = int(trap_counts.get("set_" + kind, 0)) + 1
+	if _log:
+		print("[eco] t=%.2f a %s trap is set on %s%s: power %d, %s" % [sim_time, kind, c, "" if owner == null else " by hero %d" % owner.uid,
+			int(row.phys), "lasts %d creatures" % int(row.extra) if kind == "stakes" else "holds %d s" % int(row.extra)])
+
+
+## The trap standing on cell `c`, or null.
+func _trap_on(c: Vector2i) -> Variant:
+	for t: Dictionary in traps:
+		if t.cell == c and t.fade < 0.0:
+			return t
+	return null
+
+
+## Creatures out in the tunnel on a trap's cell, near enough to its centre to be on the trap.
+func _trap_foes(c: Vector2i) -> Array[Node2D]:
+	var out: Array[Node2D] = []
+	var centre := Spec.center(c)
+	for f in hero_foes_at(c):
+		if f.alive and f.pos.distance_to(centre) <= Eco.TRAP_REACH:
+			out.append(f)
+	return out
+
+
+## A jaw trap holds this creature: the scene does not advance it, so it does not move, hit or eat.
+func _trapped(n: Node2D) -> bool:
+	return not trap_held.is_empty() and trap_held.has(n.get_instance_id()) and n.alive
+
+
+func _tribe_name(f: Node2D) -> String:
+	return "苔" if f.get_script() == Moss else ("蚂蚁" if f.get_script() == Ant else "三级魔物")
+
+
+## What a jaw trap held goes free.
+func _trap_let_go(t: Dictionary) -> void:
+	if t.caught != null and is_instance_valid(t.caught):
+		trap_held.erase(t.caught.get_instance_id())
+	t.caught = null
+
+
+func _drop_trap(t: Dictionary) -> void:
+	_trap_let_go(t)
+	if is_instance_valid(t.node):
+		t.node.queue_free()
+	traps.erase(t)
+
+
+func _clear_traps() -> void:
+	for t: Dictionary in traps.duplicate():
+		_drop_trap(t)
+	trap_held.clear()
+
+
+## The player pulls out the trap on cell `c`. Returns whether there was one.
+func _pull_trap(c: Vector2i) -> bool:
+	var t: Variant = _trap_on(c)
+	if t == null or sim_time < t.shown_at:
+		return false
+	trap_counts["pulled"] = int(trap_counts.get("pulled", 0)) + 1
+	_say("拆掉了%s格上的%s%s" % [c, TRAP_NAMES[t.kind], "，夹着的魔物松开了" if t.caught != null else ""])
+	if _log:
+		print("[eco] t=%.2f the player pulls the %s trap on %s" % [sim_time, t.kind, c])
+	fx.ring(Spec.center(c) * Spec.CELL_PX, Color("e8edf2"), 6.0, 30.0, 0.3)
+	_drop_trap(t)
+	return true
+
+
+func _traps_advance(delta: float) -> void:
+	for i in range(_trap_pending.size() - 1, -1, -1):          # --traps: staged ones, once their cell is open
+		var want: Array = _trap_pending[i]
+		if grid.is_open(want[1]) and _trap_on(want[1]) == null:
+			_set_trap(want[0], want[1], Eco.SKILLS[want[0]][0], null)
+			_trap_pending.remove_at(i)
+	for t: Dictionary in traps.duplicate():
+		if sim_time < t.shown_at:
+			continue
+		var node: AnimatedSprite2D = t.node
+		node.visible = true
+		t.t += delta
+		if t.fade >= 0.0:                                      # used up: it fades away
+			t.fade += delta
+			node.modulate.a = clampf(1.0 - t.fade / Eco.TRAP_FADE_SECONDS, 0.0, 1.0)
+			if t.fade >= Eco.TRAP_FADE_SECONDS:
+				_drop_trap(t)
+				continue
+		elif t.kind == "stakes":
+			# every creature that comes onto it takes the blow once and walks on
+			var now := {}
+			for f in _trap_foes(t.cell):
+				var id := f.get_instance_id()
+				now[id] = true
+				if t.inside.has(id) or t.left <= 0:
+					continue
+				t.left -= 1
+				var slain := _strike_foe(t.owner, f, t.phys, 0)
+				_trap_count("hits_stakes", slain)
+				t.clip = "worn_hit" if t.left <= 1 else "hit"
+				t.t = 0.0
+				fx.ring(node.position + Vector2(0, -10), Color("ead9a6"), 4.0, 20.0, 0.25)
+				if _log:
+					print("[eco] t=%.2f the stakes on %s hurt %s %d%s; %d left" % [sim_time, t.cell, _tribe_name(f), f.uid, " (killed)" if slain else "", t.left])
+			t.inside = now
+			if t.left <= 0 and t.t >= TRAP_CLIP_SECONDS.hit:
+				trap_counts["used_up"] = int(trap_counts.get("used_up", 0)) + 1
+				t.fade = 0.0
+			elif t.clip.ends_with("hit") and t.t >= TRAP_CLIP_SECONDS[t.clip]:
+				t.clip = "worn" if t.left <= 1 else "set"
+		elif t.caught == null and t.clip == "set":
+			# the first creature that comes onto it is struck and held
+			var here := _trap_foes(t.cell)
+			if not here.is_empty():
+				var f: Node2D = here[0]
+				var slain := _strike_foe(t.owner, f, t.phys, 0)
+				_trap_count("caught", slain)
+				t.clip = "spring"
+				t.t = 0.0
+				t.hold_left = t.hold
+				if not slain:
+					t.caught = f
+					trap_held[f.get_instance_id()] = true
+				fx.ring(node.position + Vector2(0, -12), Color("c4ccd6"), 6.0, 30.0, 0.3)
+				_say("兽夹夹住了一只%s%s" % [_tribe_name(f), "，当场夹死" if slain else "，%d 秒内动不了" % int(t.hold)])
+				if _log:
+					print("[eco] t=%.2f the jaw trap on %s closes on %s %d%s" % [sim_time, t.cell, _tribe_name(f), f.uid, " (killed)" if slain else ", held %.0f s" % t.hold])
+		else:
+			# shut: it holds what it caught until the time is up, the creature dies or a predator takes it
+			if t.clip == "spring" and t.t >= TRAP_CLIP_SECONDS.spring:
+				t.clip = "sprung"
+			t.hold_left -= delta
+			var f: Variant = t.caught
+			var gone: bool = f == null or not is_instance_valid(f) or not f.alive or f.get("held") == true
+			if gone or t.hold_left <= 0.0:
+				if not gone and _log:
+					print("[eco] t=%.2f the jaw trap on %s lets %s %d go" % [sim_time, t.cell, _tribe_name(f), f.uid])
+				_trap_let_go(t)
+				if t.clip == "sprung":
+					trap_counts["used_up"] = int(trap_counts.get("used_up", 0)) + 1
+					t.fade = 0.0
+		node.play_anim(StringName(t.clip), true)
+		node.advance(t.t)
+
+
+func _trap_count(key: String, slain: bool) -> void:
+	trap_counts[key] = int(trap_counts.get(key, 0)) + 1
+	if slain:
+		trap_counts["slain"] = int(trap_counts.get("slain", 0)) + 1
+
+
 ## Bolts, fires and whirls move on; a hero that has stepped onto a torch gets its HP.
 func _skills_advance(delta: float) -> void:
+	_traps_advance(delta)
 	var fps: float = Eco.HERO_FRAMES_PER_SECOND
 	var busy := not bolts.is_empty() or not fires.is_empty() or not whirls.is_empty()
 	# a bolt strikes the cell it is on, then flies a cell on; soil ends it
@@ -2412,6 +2630,8 @@ func _draw_skills() -> void:
 		_skill_layer.draw_circle(o + Vector2(0, -8), 5.0 + flick, Color("ff8a3d"))
 		_skill_layer.draw_circle(o + Vector2(0, -9), 2.5, Color("ffe08a"))
 	for b: Dictionary in barrels:
+		if sim_time < float(b.get("shown_at", 0.0)):
+			continue
 		var o: Vector2 = Spec.center(b.cell) * px
 		_skill_layer.draw_rect(Rect2(o + Vector2(-8, -2), Vector2(16, 18)), Color("3a2414"))
 		_skill_layer.draw_rect(Rect2(o + Vector2(-6, 0), Vector2(12, 14)), Color("9a6a3a"))
@@ -2490,6 +2710,8 @@ func _hero_out(h: Node2D) -> void:
 	if heroes_present() == 0:
 		torches.clear()               # ECO-032 (the AI's): torches and barrels go with the wave
 		barrels.clear()
+		if not Eco.TRAP_STAYS:        # ECO-033 (the AI's): traps stay until used up or pulled
+			_clear_traps()
 	_wave_over(h.wave)
 
 
@@ -2755,15 +2977,18 @@ func sim_advance(delta: float) -> void:
 		do_dig(_demo_steps[_demo_i][1], true)
 		_demo_i += 1
 	for s in mosses.duplicate():
-		s.advance(delta)
+		if not _trapped(s):               # ECO-033: what a jaw trap holds stands still
+			s.advance(delta)
 	for p in plants.duplicate():
 		p.advance(delta)
 	for a in ants.duplicate():
-		a.advance(delta)
+		if not _trapped(a):
+			a.advance(delta)
 	for n in nests.duplicate():
 		n.advance(delta)
 	for b in burrowers.duplicate():
-		b.advance(delta)
+		if not _trapped(b):
+			b.advance(delta)
 	for d in dens.duplicate():
 		d.advance(delta)
 		if shared_dens and d.has_egg and d.hatch_left == 0.0:
@@ -3092,6 +3317,8 @@ func _process(delta: float) -> void:
 			print("[eco] heroes: came %d, fell %d, left %d, still in %d | brought in %d | hurt by %s" % [counts.hero_in, counts.hero_fell, counts.hero_left, heroes_present(), hero_brought, hero_damage])
 		if not skill_counts.is_empty():
 			print("[eco] skills used: %s" % [skill_counts])
+		if not trap_counts.is_empty() or not traps.is_empty():
+			print("[eco] traps: %s, standing %d" % [trap_counts, traps.size()])
 		if lord_cell.x >= 0 or lost:
 			print("[eco] overlord: %s" % ("carried out, the run is lost" if lost else ("on %s, carried by hero %d" % [lord_cell, lord_carrier.uid] if lord_carrier != null else "on %s" % lord_cell)))
 		if dig_power_on or upgrades_on:
@@ -3118,7 +3345,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_LEFT and event.pressed and settling != 0:
 			_say("升级画面开着：先按 Enter 或空格继续（继续以后结算）")
 		elif event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-			do_dig(Spec.cell_of(_world.get_local_mouse_position() / Spec.CELL_PX))
+			var at := Spec.cell_of(_world.get_local_mouse_position() / Spec.CELL_PX)
+			if not _pull_trap(at):        # ECO-033: a click on a trap pulls it out
+				do_dig(at)
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			_drag = event.pressed
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:

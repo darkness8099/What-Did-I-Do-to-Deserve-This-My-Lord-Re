@@ -40,7 +40,7 @@ extends Node2D
 ## the scene knows the map, so each turn the hero asks it to use a skill (`skill_at`) before
 ## it would hit, and a wizard asks it which way to shoot along a line (`bolt_at`).
 ##
-## The look (ART-009): a job with pre-rendered sprites (`LOOKS`; the swordsman so far) shows
+## The look (ART-009): a job with pre-rendered sprites (`LOOKS`; the swordsman, the warrior and the hunter so far) shows
 ## them through hero_look.gd, posed from this script's own phase and time. Every other job
 ## keeps the placeholder drawn in code. The marks over the head (ECO-032's placeholders) are
 ## drawn in code for all of them; HP is not drawn over the head.
@@ -79,7 +79,15 @@ const C_STEEL := Color("e8edf2")
 const C_STEEL_DARK := Color("56606e")
 const TUNIC := {"剣士": Color("5d9bd6"), "戦士": Color("c8503f"), "魔法使い": Color("9a6fd0"), "ハンター": Color("5fa56a")}
 ## ART-009. Job -> the exported sprites that replace the placeholder for it.
-const LOOKS := {"剣士": preload("res://assets/spritekiln/swordsman/swordsman.tscn")}
+const LOOKS := {
+	"剣士": preload("res://assets/spritekiln/swordsman/swordsman.tscn"),
+	"戦士": preload("res://assets/spritekiln/warrior/warrior.tscn"),
+	"ハンター": preload("res://assets/spritekiln/hunter/hunter.tscn"),
+}
+## ART-009 / ECO-033. Skill -> the job's own clip for setting that thing down, where its sprites have one (the
+## hunter: a keg, a bundle of stakes, a folded jaw trap). The clip's `place` event is the first frame without the
+## thing in the hands: from then on the scene shows its own object.
+const PLACE_CLIPS := {"bomb": &"place", "stakes": &"place_stakes", "jaw": &"place_jaw"}
 const WALK_CYCLES_PER_CELL := 2.0  ## ART-009: turns of the walk clip per cell walked. One turn carries the body half a cell (hero_base.yaml), so the feet do not slide
 const FALL_DISSOLVE_FROM := 0.5    ## ART-009: seconds into the fall at which the sprite starts to dissolve
 const STEP := {"L": Vector2i(-1, 0), "R": Vector2i(1, 0), "U": Vector2i(0, -1), "D": Vector2i(0, 1)}
@@ -701,6 +709,25 @@ func rouse() -> void:
 
 # ------------------------------------------------------------------ look
 
+## The clip it shows while it uses skill `skill_name`: its own clip for setting that thing down, or `cast`.
+func _cast_clip(skill_name: String) -> StringName:
+	if _look != null and PLACE_CLIPS.has(skill_name) and _look.has_clip(PLACE_CLIPS[skill_name]):
+		return PLACE_CLIPS[skill_name]
+	return &"cast"
+
+
+## ECO-033. Seconds from the start of using skill `skill_name` until the thing it sets down stands on the floor
+## (the clip's `place` event, at the pace the clip is shown at); 0 for a look without such a clip.
+func place_delay(skill_name: String) -> float:
+	var clip := _cast_clip(skill_name)
+	if clip == &"cast":
+		return 0.0
+	var at: float = _look.event_seconds(clip, &"place")
+	if at <= 0.0:
+		return 0.0
+	return at / maxf(_look.clip_seconds(clip) / maxf(hit_seconds, 0.05), 1.0)
+
+
 func _sync() -> void:
 	if phase == Phase.WALK:
 		pos = Spec.center(cell).lerp(Spec.center(_next), clampf(_t / _dur, 0.0, 1.0))
@@ -744,7 +771,8 @@ func _sync_look() -> void:
 			_look.pose(clip, into)
 		Phase.CAST:
 			_look.face(dir)
-			_look.pose(&"cast", _t * maxf(_look.clip_seconds(&"cast") / maxf(_dur, 0.05), 1.0))
+			var cast_clip := _cast_clip(last_skill)
+			_look.pose(cast_clip, _t * maxf(_look.clip_seconds(cast_clip) / maxf(_dur, 0.05), 1.0))
 		Phase.FALL:
 			_look.pose(&"down", _fade)
 			_look.dissolve = (_fade - FALL_DISSOLVE_FROM) / (FADE_SECONDS - FALL_DISSOLVE_FROM)

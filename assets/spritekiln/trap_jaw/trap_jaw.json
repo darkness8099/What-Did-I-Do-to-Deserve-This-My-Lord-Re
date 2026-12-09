@@ -1,0 +1,273 @@
+{
+ "frames": {
+  "set_s_0": {
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 64,
+    "h": 64
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 64,
+    "h": 64
+   },
+   "sourceSize": {
+    "w": 64,
+    "h": 64
+   },
+   "duration": 200
+  },
+  "spring_s_0": {
+   "frame": {
+    "x": 0,
+    "y": 64,
+    "w": 64,
+    "h": 64
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 64,
+    "h": 64
+   },
+   "sourceSize": {
+    "w": 64,
+    "h": 64
+   },
+   "duration": 40
+  },
+  "spring_s_1": {
+   "frame": {
+    "x": 64,
+    "y": 64,
+    "w": 64,
+    "h": 64
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 64,
+    "h": 64
+   },
+   "sourceSize": {
+    "w": 64,
+    "h": 64
+   },
+   "duration": 40
+  },
+  "spring_s_2": {
+   "frame": {
+    "x": 128,
+    "y": 64,
+    "w": 64,
+    "h": 64
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 64,
+    "h": 64
+   },
+   "sourceSize": {
+    "w": 64,
+    "h": 64
+   },
+   "duration": 40
+  },
+  "spring_s_3": {
+   "frame": {
+    "x": 192,
+    "y": 64,
+    "w": 64,
+    "h": 64
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 64,
+    "h": 64
+   },
+   "sourceSize": {
+    "w": 64,
+    "h": 64
+   },
+   "duration": 90
+  },
+  "spring_s_4": {
+   "frame": {
+    "x": 256,
+    "y": 64,
+    "w": 64,
+    "h": 64
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 64,
+    "h": 64
+   },
+   "sourceSize": {
+    "w": 64,
+    "h": 64
+   },
+   "duration": 80
+  },
+  "sprung_s_0": {
+   "frame": {
+    "x": 0,
+    "y": 128,
+    "w": 64,
+    "h": 64
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 64,
+    "h": 64
+   },
+   "sourceSize": {
+    "w": 64,
+    "h": 64
+   },
+   "duration": 200
+  }
+ },
+ "meta": {
+  "app": "spritekiln",
+  "version": "0.4.0",
+  "image": "trap_jaw.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 320,
+   "h": 192
+  },
+  "scale": "1",
+  "frameTags": [
+   {
+    "name": "set_s",
+    "from": 0,
+    "to": 0,
+    "direction": "forward"
+   },
+   {
+    "name": "spring_s",
+    "from": 1,
+    "to": 5,
+    "direction": "forward"
+   },
+   {
+    "name": "sprung_s",
+    "from": 6,
+    "to": 6,
+    "direction": "forward"
+   }
+  ]
+ },
+ "spritekiln": {
+  "format": 1,
+  "generator": "spritekiln 0.4.0",
+  "name": "trap_jaw",
+  "frame_size": 64,
+  "pivot": {
+   "x": 32.0,
+   "y": 52.83
+  },
+  "directions": [
+   "s"
+  ],
+  "direction_yaw": {
+   "s": 0
+  },
+  "view": "topdown",
+  "camera": {
+   "projection": "orthographic",
+   "pitch_deg": 0.0,
+   "world_units_per_px": 0.0288,
+   "px_per_unit": 34.7222,
+   "ground_k": 0.0,
+   "height_k": 1.0,
+   "center": [
+    0.0,
+    0.6,
+    0.0
+   ]
+  },
+  "normal_map": "trap_jaw_normal.png",
+  "emissive_map": "trap_jaw_emissive.png",
+  "animations": {
+   "set": {
+    "loop": false,
+    "directions": {
+     "s": {
+      "row": 0,
+      "frames": [
+       "set_s_0"
+      ],
+      "durations": [
+       200
+      ],
+      "events": {}
+     }
+    }
+   },
+   "spring": {
+    "loop": false,
+    "directions": {
+     "s": {
+      "row": 1,
+      "frames": [
+       "spring_s_0",
+       "spring_s_1",
+       "spring_s_2",
+       "spring_s_3",
+       "spring_s_4"
+      ],
+      "durations": [
+       40,
+       40,
+       40,
+       90,
+       80
+      ],
+      "events": {
+       "3": [
+        "bite"
+       ]
+      }
+     }
+    }
+   },
+   "sprung": {
+    "loop": false,
+    "directions": {
+     "s": {
+      "row": 2,
+      "frames": [
+       "sprung_s_0"
+      ],
+      "durations": [
+       200
+      ],
+      "events": {}
+     }
+    }
+   }
+  }
+ }
+}

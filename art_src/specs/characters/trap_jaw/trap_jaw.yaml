@@ -1,0 +1,102 @@
+name: trap_jaw
+spritekiln: 1
+kind: character
+view: topdown
+size: 64
+directions: [s]
+palette: gothic
+camera: {pitch: 0, scale: 0.0288, center: [0, 0.60, 0]}
+shadow: null
+ramps:
+  iron:  ["#0b0d12", "#1d222c", "#363d4a", "#5a6473", "#8c97a6", "#c4ccd6"]
+  dark:  ["#08090c", "#14171d", "#232830", "#363c47"]
+  wood:  ["#1c0f08", "#3a2012", "#5e381c", "#86562a", "#b07a3e", "#d6a660"]
+  rope:  ["#2a1c0e", "#5a4020", "#8c6a36", "#bc9858", "#e2c88a"]
+  pale:  ["#4a3a22", "#8a7448", "#c2ab74", "#ead9a6", "#fff4d0"]
+materials:
+  iron: {ramp: iron}
+  dark: {ramp: dark}
+  wood: {ramp: wood}
+  rope: {ramp: rope}
+  pale: {ramp: pale}
+channels:
+  root: [0, 0, 0]
+  shut: 0
+bones:
+  all: {parent: root, scale: 1.35}       # a size up: the iron trap is the heavier of the two
+  jaw_L: {parent: all, pos: [-0.03, 0.07, 0], rot: "[0, 0, -(0.16 + 1.26*shut)]"}
+  jaw_R: {parent: all, pos: [0.03, 0.07, 0], rot: "[0, 0, 0.16 + 1.26*shut]"}
+parts:
+  base:
+    material: dark
+    space: all
+    prims:
+      - box: {c: [0, 0.035, 0], half: [0.20, 0.035, 0.10]}
+      - cylinder: {a: [-0.30, 0.03, 0], b: [0.30, 0.03, 0], r: 0.028}
+  pan:
+    material: iron
+    space: all
+    when: "shut < 0.5"
+    prims:
+      - cylinder: {a: [0, 0.07, 0], b: [0, 0.105, 0], r: 0.085}
+  jaw_L:
+    material: iron
+    space: jaw_L
+    when: "shut < 0.5"
+    prims:
+      - cylinder: {a: [0, 0, 0], b: [-0.34, 0, 0], r: 0.034}
+      - cone: {a: [-0.07, 0.02, 0], b: [-0.07, 0.13, 0], r: [0.032, 0.004]}
+      - cone: {a: [-0.17, 0.02, 0], b: [-0.17, 0.14, 0], r: [0.034, 0.004]}
+      - cone: {a: [-0.27, 0.02, 0], b: [-0.27, 0.14, 0], r: [0.034, 0.004]}
+      - cone: {a: [-0.34, 0.01, 0], b: [-0.36, 0.12, 0], r: [0.032, 0.004]}
+  jaw_R:
+    material: iron
+    space: jaw_R
+    when: "shut < 0.5"
+    prims:
+      - cylinder: {a: [0, 0, 0], b: [0.34, 0, 0], r: 0.034}
+      - cone: {a: [0.12, 0.02, 0], b: [0.12, 0.13, 0], r: [0.032, 0.004]}
+      - cone: {a: [0.22, 0.02, 0], b: [0.22, 0.14, 0], r: [0.034, 0.004]}
+      - cone: {a: [0.31, 0.02, 0], b: [0.31, 0.14, 0], r: [0.034, 0.004]}
+  arch:            # sprung: the two jaws stand up together as one toothed arch
+    material: iron
+    space: all
+    when: "shut > 0.5"
+    prims:
+      - torus: {c: [0, 0.07, 0], R: 0.27, r: 0.036, rot: [1.5708, 0, 0]}
+      - cone: {a: [0.238, 0.197, 0], b: [0.150, 0.150, 0], r: [0.032, 0.004]}
+      - cone: {a: [0.166, 0.283, 0], b: [0.086, 0.180, 0], r: [0.032, 0.004]}
+      - cone: {a: [0.065, 0.332, 0], b: [0.041, 0.235, 0], r: [0.032, 0.004]}
+      - cone: {a: [-0.065, 0.332, 0], b: [-0.034, 0.206, 0], r: [0.032, 0.004]}
+      - cone: {a: [-0.166, 0.283, 0], b: [-0.105, 0.204, 0], r: [0.032, 0.004]}
+      - cone: {a: [-0.238, 0.197, 0], b: [-0.124, 0.136, 0], r: [0.032, 0.004]}
+    cut:
+      - box: {c: [0, -0.47, 0], half: [1, 0.5, 1]}
+  chain:
+    material: dark
+    space: all
+    prims:
+      - sphere: {c: [0.36, 0.03, 0.02], r: 0.026}
+      - sphere: {c: [0.42, 0.03, 0.02], r: 0.026}
+  peg:
+    material: wood
+    space: all
+    prims:
+      - cone: {a: [0.47, 0.0, 0.02], b: [0.47, 0.16, 0.02], r: [0.03, 0.045]}
+animations:
+  set:
+    loop: false
+    keys:
+      - {ms: 200, set: {shut: 0}}
+  spring:          # the jaws fly up and meet
+    loop: false
+    keys:
+      - {ms: 40, set: {shut: 0}}
+      - {ms: 40, set: {shut: 0.22}}
+      - {ms: 40, set: {shut: 0.46}}
+      - {ms: 90, event: bite, set: {shut: 1, root: [0, 0.05, 0]}}
+      - {ms: 80, set: {shut: 1}}
+  sprung:
+    loop: false
+    keys:
+      - {ms: 200, set: {shut: 1}}

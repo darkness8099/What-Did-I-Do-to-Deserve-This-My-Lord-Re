@@ -1,6 +1,6 @@
 extends Node2D
 ## Look of one hero, played from sprites pre-rendered with SpriteKiln (task ART-009).
-## Sources: art_src/specs/characters/<job> (swordsman so far), each on the shared small body
+## Sources: art_src/specs/characters/<job> (swordsman, warrior and hunter so far), each on the shared small body
 ## art_src/specs/characters/hero_base. Side view, four directions: e and w walking sideways,
 ## n seen from behind going up, s seen from the front coming down.
 ##

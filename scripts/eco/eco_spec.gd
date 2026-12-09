@@ -438,6 +438,31 @@ const HERO_RESTART_GAP := 0.5
 # has sleep, summon or save. Also the AI's: a skill takes as long as one blow of that hero;
 # torches go when the wave is over; every look here is a placeholder drawn in code.
 const HERO_SKILLS_ON := true
+# ECO-033 (design DES-005, settled with the user on 2026-12-09): the hunters' traps. They are
+# OUR OWN, not the original's (its hunters set down meat, which needs creatures that eat it).
+# Two kinds, both things that are used up:
+#   stakes  low damage, wears out: every creature that walks onto its cell takes `phys` once
+#           each time it comes and walks on; after `extra` creatures it is gone.
+#   jaw     high damage and a hold, one creature only: the first creature that walks onto its
+#           cell takes `phys` and is held there for `extra` seconds - it does not move, hit
+#           or eat - then the trap is gone. An ant unit counts as one creature (the AI's).
+# The wide blow of this job is the barrel it already has. Levels of a trap change its numbers,
+# not the thing. Which hunter carries which (the user): the two without a barrel the stakes,
+# the two with one the jaw trap.
+# The AI's first values, none of them from the original and none tuned: every number in the
+# two rows of SKILLS; a hunter sets one on its own cell when nothing is in sight to fight, it
+# is not on a chase, it stands TRAP_ROWS rows or more below the entrance and no other trap is
+# within TRAP_GAP cells (rows + columns); a trap needs no spirit and no MP, only its cooldown;
+# a creature is "on" the cell within TRAP_REACH cells of its centre; heroes walk over traps;
+# the player pulls one out by clicking its cell, for nothing, and what it held goes free;
+# traps stay when the wave is over (TRAP_STAYS), until used up or pulled.
+const HERO_TRAPS_ON := true
+const TRAP_SKILLS: Array[String] = ["stakes", "jaw"]
+const TRAP_ROWS := 3
+const TRAP_GAP := 6
+const TRAP_REACH := 0.3
+const TRAP_STAYS := true
+const TRAP_FADE_SECONDS := 0.4       ## a used-up trap fades away
 const MORALE_CAP := 1000
 const MORALE_STEP := -20
 const MORALE_HURT := 40
@@ -474,11 +499,11 @@ const VOLCANO_SHAPE: Array = [
 	[Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1), Vector2i(-2, -2), Vector2i(-1, -2), Vector2i(0, -2), Vector2i(1, -2), Vector2i(2, -2)],
 ]
 ## The order a hero goes through its skills in; the first three not while disguised.
-const SKILL_ORDER: Array[String] = ["tornado", "volcano", "spin", "bomb", "disguise", "drain", "heal", "boost", "torch"]
+const SKILL_ORDER: Array[String] = ["tornado", "volcano", "spin", "bomb", "disguise", "drain", "heal", "boost", "torch", "stakes", "jaw"]
 const SKILL_NOT_DISGUISED: Array[String] = ["tornado", "volcano", "spin"]
 ## Used with spirit AT OR UNDER `need`; the others want it at or over.
 const SKILL_LOW: Array[String] = ["heal", "boost", "torch"]
-const SKILL_NAMES := {"tornado": "龍捲風", "volcano": "火山爆發", "spin": "迴旋斬", "bomb": "桶炸彈", "disguise": "變身", "drain": "吸取HP", "heal": "恢復", "boost": "攻擊力UP", "torch": "火炬"}
+const SKILL_NAMES := {"tornado": "龍捲風", "volcano": "火山爆發", "spin": "迴旋斬", "bomb": "桶炸彈", "disguise": "變身", "drain": "吸取HP", "heal": "恢復", "stakes": "尖樁", "jaw": "捕獸夾", "boost": "攻擊力UP", "torch": "火炬"}
 ## The second game's skill tables, levels 1 to 3 (level 2 is the strongest and 3 the weakest
 ## in that game): physical power, magic power (a percent for drain), MP, spirit it costs
 ## (negative: it gives), the spirit it needs, one more number (steps for tornado and
@@ -520,10 +545,21 @@ const SKILLS := {
 		{"phys": 0, "magic": 0, "mp": 0, "cost": -100, "need": 650, "extra": 1, "cool": 10},
 		{"phys": 0, "magic": 0, "mp": 0, "cost": -100, "need": 650, "extra": 1, "cool": 10},
 		{"phys": 0, "magic": 0, "mp": 50, "cost": -100, "need": 400, "extra": 1, "cool": 10}],
+	# ECO-033, ours (the AI's first values; level 1 the weakest, 3 the strongest). `extra`: the
+	# creatures a set of stakes lasts for; the seconds a jaw trap holds.
+	"stakes": [
+		{"phys": 6, "magic": 0, "mp": 0, "cost": 0, "need": 0, "extra": 3, "cool": 12},
+		{"phys": 9, "magic": 0, "mp": 0, "cost": 0, "need": 0, "extra": 4, "cool": 12},
+		{"phys": 12, "magic": 0, "mp": 0, "cost": 0, "need": 0, "extra": 5, "cool": 12}],
+	"jaw": [
+		{"phys": 30, "magic": 0, "mp": 0, "cost": 0, "need": 0, "extra": 6, "cool": 16},
+		{"phys": 45, "magic": 0, "mp": 0, "cost": 0, "need": 0, "extra": 8, "cool": 16},
+		{"phys": 60, "magic": 0, "mp": 0, "cost": 0, "need": 0, "extra": 10, "cool": 16}],
 }
 ## The nineteen heroes of HERO_KINDS, in the same order: MP, the spirit they come in with,
 ## their own bonus on every change of it, and the level of each skill they know (the second
-## game's hero table; drain-MP and the meat are left out, see above).
+## game's hero table; drain-MP and the meat are left out, see above). The hunters' `stakes`
+## and `jaw` are ours (ECO-033) and are passed over while the traps are switched off.
 const HERO_SPIRIT: Array[Dictionary] = [
 	{"mp": 20, "morale": 750, "plus": -2, "skills": {"torch": 1}},
 	{"mp": 50, "morale": 350, "plus": 15, "skills": {"spin": 3, "torch": 1}},
@@ -535,15 +571,15 @@ const HERO_SPIRIT: Array[Dictionary] = [
 	{"mp": 140, "morale": 520, "plus": -5, "skills": {"drain": 3, "tornado": 3, "torch": 1}},
 	{"mp": 90, "morale": 600, "plus": 15, "skills": {"spin": 3, "torch": 1}},
 	{"mp": 230, "morale": 350, "plus": 18, "skills": {"volcano": 3, "torch": 1}},
-	{"mp": 25, "morale": 550, "plus": 1, "skills": {"disguise": 1}},
-	{"mp": 45, "morale": 535, "plus": 17, "skills": {"drain": 3, "disguise": 2}},
+	{"mp": 25, "morale": 550, "plus": 1, "skills": {"disguise": 1, "stakes": 1}},
+	{"mp": 45, "morale": 535, "plus": 17, "skills": {"drain": 3, "disguise": 2, "stakes": 1}},
 	{"mp": 100, "morale": 850, "plus": 13, "skills": {"spin": 3, "boost": 1, "torch": 1}},
 	{"mp": 110, "morale": 310, "plus": 10, "skills": {"drain": 1, "volcano": 1, "torch": 1}},
 	{"mp": 85, "morale": 550, "plus": -10, "skills": {"spin": 1, "boost": 1, "torch": 1}},
 	{"mp": 150, "morale": 500, "plus": -8, "skills": {"volcano": 1, "heal": 1, "torch": 1}},
 	{"mp": 100, "morale": 900, "plus": -15, "skills": {"tornado": 3, "torch": 1}},
-	{"mp": 10, "morale": 780, "plus": 25, "skills": {"bomb": 1, "disguise": 1}},
-	{"mp": 10, "morale": 430, "plus": 25, "skills": {"bomb": 1, "disguise": 2}},
+	{"mp": 10, "morale": 780, "plus": 25, "skills": {"bomb": 1, "disguise": 1, "jaw": 1}},
+	{"mp": 10, "morale": 430, "plus": 25, "skills": {"bomb": 1, "disguise": 2, "jaw": 1}},
 ]
 # ECO-022: attack and defence as the second original game's in-game book prints them for the
 # moss, the insect and the lizard man (the first game's family pages give the same attacks).

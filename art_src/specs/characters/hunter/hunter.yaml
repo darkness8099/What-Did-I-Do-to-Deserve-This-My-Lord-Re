@@ -1,0 +1,262 @@
+spritekiln: 1
+name: hunter
+extends: ../hero_base/hero_base.yaml
+
+# The hunter, after the design picture the user sent on 2026-12-09 (splash.png, seen from the front).
+# The picture gives the elements and colours; the body is the shared small one and the pose is the game's.
+brief:
+  summary: A lean hunter and trapper in a deep green pointed hood and short mantle, a tan leather jerkin over cream sleeves, a broad machete and a small powder keg strapped to the back.
+  reference: splash.png (seen from s; taller proportions than the sprite, only its elements and colours are used)
+  proportions: "the shared small body: about two heads tall, broad trunk, very short legs"
+  head: "green hood up, pointed and leaning back; a rust-orange fringe under it, soft jaw, two tall dark eyes, no nose"
+  must_keep: [green pointed hood, green short mantle, rust-orange fringe, tan jerkin, cream sleeves, broad machete, wooden keg on the back]
+  simplify: [the crossing straps, the lacing and the ragged hem vanish, the rope coil is left out, the bracers are a brown band, no bow (the trial's hunter fights hand to hand)]
+  palette_notes: [forest green a step lighter than the picture so it stands off the dark passage, tan leather, cream cloth, rust-orange hair, brown keg with dark hoops]
+
+ramps:
+  stake:  ["#4a3a22", "#8a7448", "#c2ab74", "#ead9a6", "#fff4d0"]      # the sharpened stakes of a trap
+  tunic:   ["#2a1a0e", "#553a20", "#80592f", "#a87c46", "#c8a064", "#e4c890"]
+  hood:    ["#0c2012", "#1a3e22", "#2c6034", "#448448", "#62a65e", "#8cc67e"]
+  hair:    ["#2a0e08", "#5e2410", "#96401a", "#c8662a", "#e89a4a"]
+  cream:   ["#3a2a1e", "#8a745a", "#c8b490", "#ecdcbc", "#fff4dc"]
+  pants:   ["#08160c", "#123018", "#1e4a26", "#2e6634", "#448244"]
+  leather: ["#1c0e0a", "#44241a", "#6e3e2a", "#96603e", "#c08a5a"]
+  keg:     ["#24120c", "#4a2814", "#7a4420", "#a8682e", "#d09848", "#e8b868"]
+  iron:    ["#0e0e12", "#22232a", "#3a3c46", "#565a66"]
+  rope:    ["#3a2a12", "#7a5a26", "#b08a40", "#d8b468"]
+  gold:    ["#2a1a08", "#6a4614", "#a87a24", "#d8aa40", "#f0d070", "#fff2b8"]
+  grip:    ["#0c0a10", "#1b1722", "#2b2534"]
+  eye:     ["#10160c", "#22301a"]
+  fx_core: ["#ffffff"]          # the trail of the blade: pale steel
+  fx_mid:  ["#e6ecf4"]
+  fx_tail: ["#9fb0c6"]
+
+materials:
+  stake:   {ramp: stake, finish: matte}
+  cloth:   {ramp: tunic, finish: matte}          # the jerkin
+  hood:    {ramp: hood, finish: matte}
+  cream:   {ramp: cream, finish: matte}
+  pants:   {ramp: pants, finish: matte}
+  leather: {ramp: leather, bands: [1, 3]}
+  keg:     {ramp: keg, finish: matte}
+  iron:    {ramp: iron, finish: matte}
+  rope:    {ramp: rope, finish: matte}
+  gold:    {ramp: gold, finish: metal}
+  steel:   {ramp: steel, finish: metal, edge_highlight: true}
+  grip:    {ramp: grip}
+  ink:     {ramp: eye, emissive: true, band: 0, outline: false}
+
+bones:
+  cape: {parent: pelvis, scale: [1, 1, 0.72]}      # the mantle, flatter front to back
+
+channels:
+  prop: 0          # what a `place` clip carries: 0 nothing, 1 a keg, 2 a jaw trap (folded), 3 a bundle of stakes
+  prop_y: 0        # its height over the floor and how far ahead of the feet it is
+  prop_z: 0.4
+
+use:
+  - {kit: head, at: head, with: {width: 1.0, jaw: 0.3, chin: 0.3, nose: 0, ears: 0}}
+  - {kit: hair, at: head, with: {fringe: 0.9, part: 0.25, locks: 0.7, length: 0.0, volume: 1.0}}
+  - {kit: hood, as: hood, at: head, with: {depth: 0.25, tip: 0.14, mantle: false}}
+  - {kit: sword, as: machete, at: wrist_R, with: {length: 0.40, width: 0.17, thick: 0.05, guard: 0.12, tilt: 0.0, roll: 1.0,
+      pitch: "weapon_pitch - 1.0*(pulse(yaw*sx, 0, 60) + pulse(yaw*sx, 180, 60))*clamp(1 - abs(weapon_pitch)/0.5, 0, 1)"}}   # seen from the front or the back the blade stands up at rest, or it points at the viewer
+
+parts:
+  hood:            # the kit's hood reaches down over a small body: this one stops at the jaw
+    prims:
+      - revolve: {c: [0, 0, 0], rot: [-0.25, 0, 0], shell: 0.04,
+                  profile: {bezier: [[0.185, 0.0], [0.21, 0.07], [0.205, 0.18], [0.18, 0.26], [0.11, 0.31],
+                                     [0.055, 0.345], [0, 0.385], [-0.055, 0.345], [-0.11, 0.31], [-0.18, 0.26],
+                                     [-0.205, 0.18], [-0.21, 0.07], [-0.185, 0.0], [0, 0.0]]}}
+  mantle:          # a short cape from the neck over the shoulders to the elbows
+    material: hood
+    space: cape
+    prims:
+      - cone: {a: [0, 0.44, 0], b: [0, 0.27, 0], r: [0.11, 0.255]}
+    cut:           # open down the front, so the jerkin shows
+      - box: {c: [0, 0.30, 0.30], half: [0.075, 0.2, 0.25]}
+  coat:            # the skirt of the jerkin, short so the trousers show
+    prims:
+      - cone: {a: [0, 0.05, -0.01], b: [0, -0.10, -0.01], r: [0.17, 0.20]}
+    cut:
+      - plane: {n: [0, -1, 0], at: 0.115}
+  buckle:
+    material: gold
+    space: pelvis
+    priority: 2
+    prims:
+      - box: {c: [0, 0.083, 0.185], half: [0.04, 0.032, 0.02]}
+  arm_L:           # a cream sleeve and a leather bracer
+    material: cream
+    paint:
+      - material: leather
+        prims:
+          - sphere: {c: "@wrist_L", r: 0.15}
+  boot_L:
+    material: leather
+  keg:             # a small powder keg strapped across the back, one end up behind the left shoulder
+    material: keg
+    space: torso_rot
+    prims:
+      - cylinder: {a: [-0.10, 0.12, -0.28], b: [0.34, 0.28, -0.28], r: 0.135, round: 0.03}
+  keg_hoops:
+    material: iron
+    space: torso_rot
+    prims:
+      - cylinder: {a: [-0.03, 0.145, -0.28], b: [0.01, 0.16, -0.28], r: 0.148}
+      - cylinder: {a: [0.23, 0.24, -0.28], b: [0.27, 0.255, -0.28], r: 0.148}
+  fuse:
+    material: rope
+    space: torso_rot
+    prims:
+      - cone: {a: [0.34, 0.28, -0.28], b: [0.43, 0.36, -0.28], r: [0.028, 0.022]}
+  prop_keg:        # the keg being set down in `place`; the one on the back stays there (the hunter carries more)
+    material: keg
+    space: root
+    when: "prop > 0.5 and prop < 1.5"
+    prims:
+      - cylinder: {a: "[0.04, prop_y + 0.02, prop_z]", b: "[0.04, prop_y + 0.27, prop_z]", r: 0.12, round: 0.03}
+  prop_hoops:
+    material: iron
+    space: root
+    when: "prop > 0.5 and prop < 1.5"
+    prims:
+      - cylinder: {a: "[0.04, prop_y + 0.065, prop_z]", b: "[0.04, prop_y + 0.10, prop_z]", r: 0.133}
+      - cylinder: {a: "[0.04, prop_y + 0.185, prop_z]", b: "[0.04, prop_y + 0.22, prop_z]", r: 0.133}
+  prop_fuse:
+    material: rope
+    space: root
+    when: "prop > 0.5 and prop < 1.5"
+    prims:
+      - cone: {a: "[0.04, prop_y + 0.27, prop_z]", b: "[0.09, prop_y + 0.35, prop_z]", r: [0.026, 0.02]}
+  prop_jaw:        # the traps as they are carried; set down, the game shows the trap's own sprite
+    material: iron
+    space: root
+    when: "prop > 1.5 and prop < 2.5"
+    prims:
+      - cylinder: {a: "[0.04, prop_y + 0.015, prop_z]", b: "[0.04, prop_y + 0.065, prop_z]", r: 0.165}
+  prop_jaw_teeth:
+    material: steel
+    space: root
+    when: "prop > 1.5 and prop < 2.5"
+    prims:
+      - cone: {a: "[0.165, prop_y + 0.05, prop_z + 0.000]", b: "[0.180, prop_y + 0.19, prop_z + 0.000]", r: [0.036, 0.004]}
+      - cone: {a: "[0.103, prop_y + 0.05, prop_z + 0.108]", b: "[0.110, prop_y + 0.19, prop_z + 0.121]", r: [0.036, 0.004]}
+      - cone: {a: "[-0.022, prop_y + 0.05, prop_z + 0.108]", b: "[-0.030, prop_y + 0.19, prop_z + 0.121]", r: [0.036, 0.004]}
+      - cone: {a: "[-0.085, prop_y + 0.05, prop_z + 0.000]", b: "[-0.100, prop_y + 0.19, prop_z + 0.000]", r: [0.036, 0.004]}
+      - cone: {a: "[-0.023, prop_y + 0.05, prop_z + -0.108]", b: "[-0.030, prop_y + 0.19, prop_z + -0.121]", r: [0.036, 0.004]}
+      - cone: {a: "[0.103, prop_y + 0.05, prop_z + -0.108]", b: "[0.110, prop_y + 0.19, prop_z + -0.121]", r: [0.036, 0.004]}
+  prop_stakes:
+    material: stake
+    space: root
+    when: "prop > 2.5 and prop < 3.5"
+    prims:
+      - cone: {a: "[0.00, prop_y, prop_z + 0.03]", b: "[-0.03, prop_y + 0.40, prop_z + 0.04]", r: [0.045, 0.006]}
+      - cone: {a: "[0.08, prop_y, prop_z + 0.03]", b: "[0.11, prop_y + 0.38, prop_z + 0.04]", r: [0.045, 0.006]}
+      - cone: {a: "[0.04, prop_y, prop_z - 0.04]", b: "[0.04, prop_y + 0.43, prop_z - 0.05]", r: [0.045, 0.006]}
+  prop_stakes_tie:
+    material: rope
+    space: root
+    when: "prop > 2.5 and prop < 3.5"
+    prims:
+      - cylinder: {a: "[0.04, prop_y + 0.10, prop_z]", b: "[0.04, prop_y + 0.16, prop_z]", r: 0.095}
+  machete_guard:
+    material: gold
+  machete_pommel:
+    material: gold
+  machete_grip:
+    material: grip
+
+animations:
+  # beaten: the hunter goes down on its face (the shared clip, front to back), so the keg on the back stays above the ground
+  down:
+    loop: false
+    keys:
+      - {ms: 70, set: {hand_R: [0.37, 0.085, 0.12]}}
+      - ms: 90
+        set: {root: [0, 0, -0.02], lean: 0.35, bob: 0.03, squash: 1.05, hand_R: [0.45, 0.36, 0.10], hand_L: [0.45, 0.34, 0.14], head_pitch: -0.10,
+              foot_L: [0.16, 0.03, -0.05], foot_R: [0.16, 0, 0.02], coat: -0.6}
+      - ms: 100
+        set: {root: [0, 0, -0.14], lean: 0.90, bob: -0.04, squash: 1.0, hand_R: [0.48, 0.38, 0.16], hand_L: [0.48, 0.36, 0.18], head_pitch: -0.20,
+              foot_L: [0.16, 0.08, -0.10], foot_R: [0.16, 0.03, -0.04], pitch_foot_L: 0.6, pitch_foot_R: 0.3, coat: -0.3}
+      - ms: 100
+        set: {root: [0, 0, -0.26], lean: 1.30, bob: -0.08, squash: 0.94, hand_R: [0.50, 0.36, 0.10], hand_L: [0.50, 0.34, 0.10], head_pitch: -0.30,
+              foot_L: [0.16, 0.12, -0.16], foot_R: [0.16, 0.06, -0.13], pitch_foot_L: 1.0, pitch_foot_R: 0.8, coat: 0.0}
+      - ms: 120
+        set: {root: [0, 0, -0.32], lean: 1.42, bob: -0.10, squash: 0.92, hand_R: [0.51, 0.29, 0.08], hand_L: [0.51, 0.26, 0.08], head_pitch: -0.40,
+              foot_L: [0.16, 0.03, -0.24], foot_R: [0.16, 0.0, -0.21], pitch_foot_L: 1.3, pitch_foot_R: 1.2, coat: 0.2}
+      - ms: 300
+        set: {root: [0, 0, -0.32], lean: 1.36, bob: -0.09, squash: 0.96, hand_R: [0.51, 0.26, 0.08], hand_L: [0.51, 0.24, 0.08], head_pitch: -0.45,
+              foot_L: [0.16, 0.0, -0.24], foot_R: [0.16, 0.0, -0.21], pitch_foot_L: 1.3, pitch_foot_R: 1.2, coat: 0.1}
+  # The hunter's own skill clips: a keg or a trap is brought round to the front and set down on the floor ahead of the feet.
+  # Event `place` is the first frame without the thing in the sprite: from then on the game shows its own object.
+  # place = a keg; place_jaw, place_stakes = the two traps (the same movement, another thing in the hands).
+  place:
+    loop: false
+    keys:
+      - {ms: 70, set: {hand_R: [0.37, 0.085, 0.12]}}
+      - ms: 100          # the free hand reaches back for it
+        set: {lean: -0.10, twist: 0.35, bob: 0.01, hand_L: [0.22, 0.34, -0.16], hand_R: [0.42, 0.10, -0.02], head_yaw: 0.3, coat: 0.2}
+      - ms: 110          # held out in front
+        set: {prop: 1, prop_y: 0.42, prop_z: 0.44, lean: 0.08, twist: -0.10, bob: 0.02, squash: 1.03, hand_L: [0.06, 0.38, 0.34], hand_R: [0.44, 0.12, -0.14],
+              head_pitch: 0.12, coat: -0.2}
+      - ms: 110          # down it goes, knees bent
+        set: {prop: 1, prop_y: 0.14, prop_z: 0.48, lean: 0.28, bob: -0.05, squash: 0.90, hand_L: [0.06, 0.24, 0.36], hand_R: [0.44, 0.14, -0.16],
+              head_pitch: 0.22, foot_L: [0.16, 0, 0.06], foot_R: [0.16, 0, -0.04], coat: 0.4}
+      - ms: 90
+        set: {prop: 1, prop_y: 0.0, prop_z: 0.50, lean: 0.40, bob: -0.07, squash: 0.86, hand_L: [0.06, 0.20, 0.38], hand_R: [0.44, 0.16, -0.18],
+              head_pitch: 0.28, foot_L: [0.16, 0, 0.07], foot_R: [0.16, 0, -0.05], coat: 0.6}
+      - ms: 130          # a pat on its top
+        event: place
+        set: {lean: 0.34, bob: -0.06, squash: 0.88, hand_L: [0.08, 0.26, 0.36], hand_R: [0.44, 0.15, -0.16],
+              head_pitch: 0.24, foot_L: [0.16, 0, 0.07], foot_R: [0.16, 0, -0.05], coat: 0.3}
+      - ms: 100          # up again
+        set: {lean: 0.14, bob: -0.02, squash: 0.97, hand_L: [0.30, 0.10, 0.12], hand_R: [0.40, 0.10, 0.04], head_pitch: 0.10, coat: 0.0}
+      - ms: 100
+        set: {hand_R: [0.37, 0.085, 0.12]}
+  place_jaw:
+    loop: false
+    keys:
+      - {ms: 70, set: {hand_R: [0.37, 0.085, 0.12]}}
+      - ms: 100          # the free hand reaches back for it
+        set: {lean: -0.10, twist: 0.35, bob: 0.01, hand_L: [0.22, 0.34, -0.16], hand_R: [0.42, 0.10, -0.02], head_yaw: 0.3, coat: 0.2}
+      - ms: 110          # held out in front
+        set: {prop: 2, prop_y: 0.42, prop_z: 0.44, lean: 0.08, twist: -0.10, bob: 0.02, squash: 1.03, hand_L: [0.06, 0.38, 0.34], hand_R: [0.44, 0.12, -0.14],
+              head_pitch: 0.12, coat: -0.2}
+      - ms: 110          # down it goes, knees bent
+        set: {prop: 2, prop_y: 0.14, prop_z: 0.48, lean: 0.28, bob: -0.05, squash: 0.90, hand_L: [0.06, 0.24, 0.36], hand_R: [0.44, 0.14, -0.16],
+              head_pitch: 0.22, foot_L: [0.16, 0, 0.06], foot_R: [0.16, 0, -0.04], coat: 0.4}
+      - ms: 90
+        set: {prop: 2, prop_y: 0.0, prop_z: 0.50, lean: 0.40, bob: -0.07, squash: 0.86, hand_L: [0.06, 0.20, 0.38], hand_R: [0.44, 0.16, -0.18],
+              head_pitch: 0.28, foot_L: [0.16, 0, 0.07], foot_R: [0.16, 0, -0.05], coat: 0.6}
+      - ms: 130          # a pat on its top
+        event: place
+        set: {lean: 0.34, bob: -0.06, squash: 0.88, hand_L: [0.08, 0.26, 0.36], hand_R: [0.44, 0.15, -0.16],
+              head_pitch: 0.24, foot_L: [0.16, 0, 0.07], foot_R: [0.16, 0, -0.05], coat: 0.3}
+      - ms: 100          # up again
+        set: {lean: 0.14, bob: -0.02, squash: 0.97, hand_L: [0.30, 0.10, 0.12], hand_R: [0.40, 0.10, 0.04], head_pitch: 0.10, coat: 0.0}
+      - ms: 100
+        set: {hand_R: [0.37, 0.085, 0.12]}
+  place_stakes:
+    loop: false
+    keys:
+      - {ms: 70, set: {hand_R: [0.37, 0.085, 0.12]}}
+      - ms: 100          # the free hand reaches back for it
+        set: {lean: -0.10, twist: 0.35, bob: 0.01, hand_L: [0.22, 0.34, -0.16], hand_R: [0.42, 0.10, -0.02], head_yaw: 0.3, coat: 0.2}
+      - ms: 110          # held out in front
+        set: {prop: 3, prop_y: 0.42, prop_z: 0.44, lean: 0.08, twist: -0.10, bob: 0.02, squash: 1.03, hand_L: [0.06, 0.38, 0.34], hand_R: [0.44, 0.12, -0.14],
+              head_pitch: 0.12, coat: -0.2}
+      - ms: 110          # down it goes, knees bent
+        set: {prop: 3, prop_y: 0.14, prop_z: 0.48, lean: 0.28, bob: -0.05, squash: 0.90, hand_L: [0.06, 0.24, 0.36], hand_R: [0.44, 0.14, -0.16],
+              head_pitch: 0.22, foot_L: [0.16, 0, 0.06], foot_R: [0.16, 0, -0.04], coat: 0.4}
+      - ms: 90
+        set: {prop: 3, prop_y: 0.0, prop_z: 0.50, lean: 0.40, bob: -0.07, squash: 0.86, hand_L: [0.06, 0.20, 0.38], hand_R: [0.44, 0.16, -0.18],
+              head_pitch: 0.28, foot_L: [0.16, 0, 0.07], foot_R: [0.16, 0, -0.05], coat: 0.6}
+      - ms: 130          # a pat on its top
+        event: place
+        set: {lean: 0.34, bob: -0.06, squash: 0.88, hand_L: [0.08, 0.26, 0.36], hand_R: [0.44, 0.15, -0.16],
+              head_pitch: 0.24, foot_L: [0.16, 0, 0.07], foot_R: [0.16, 0, -0.05], coat: 0.3}
+      - ms: 100          # up again
+        set: {lean: 0.14, bob: -0.02, squash: 0.97, hand_L: [0.30, 0.10, 0.12], hand_R: [0.40, 0.10, 0.04], head_pitch: 0.10, coat: 0.0}
+      - ms: 100
+        set: {hand_R: [0.37, 0.085, 0.12]}
