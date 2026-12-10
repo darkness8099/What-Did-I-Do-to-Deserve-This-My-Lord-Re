@@ -14,6 +14,7 @@ brief:
   palette_notes: [forest green a step lighter than the picture so it stands off the dark passage, tan leather, cream cloth, rust-orange hair, brown keg with dark hoops]
 
 ramps:
+  tier: ["#0c2013", "#1a3e23", "#2c6035", "#448449", "#62a65f", "#8cc67f"]      # ART-010: the short mantle; the game swaps it for the tier's colour (here: the hood's own, one step off)
   stake:  ["#4a3a22", "#8a7448", "#c2ab74", "#ead9a6", "#fff4d0"]      # the sharpened stakes of a trap
   tunic:   ["#2a1a0e", "#553a20", "#80592f", "#a87c46", "#c8a064", "#e4c890"]
   hood:    ["#0c2012", "#1a3e22", "#2c6034", "#448448", "#62a65e", "#8cc67e"]
@@ -32,6 +33,7 @@ ramps:
   fx_tail: ["#9fb0c6"]
 
 materials:
+  tier:    {ramp: tier, finish: matte}
   stake:   {ramp: stake, finish: matte}
   cloth:   {ramp: tunic, finish: matte}          # the jerkin
   hood:    {ramp: hood, finish: matte}
@@ -69,7 +71,7 @@ parts:
                                      [0.055, 0.345], [0, 0.385], [-0.055, 0.345], [-0.11, 0.31], [-0.18, 0.26],
                                      [-0.205, 0.18], [-0.21, 0.07], [-0.185, 0.0], [0, 0.0]]}}
   mantle:          # a short cape from the neck over the shoulders to the elbows
-    material: hood
+    material: tier
     space: cape
     prims:
       - cone: {a: [0, 0.44, 0], b: [0, 0.27, 0], r: [0.11, 0.255]}

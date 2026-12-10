@@ -68,6 +68,8 @@ extends Node2D
 ##        --hero-traps=<0|1> (ECO-033: the hunters' own traps, see Eco.HERO_TRAPS_ON),
 ##        --hero-pool=<0|1> (ECO-034: the heroes' skills by job and tier, see Eco.HERO_POOL_ON;
 ##        0: each hero's own row of the second game's table),
+##        --hero-colors=<0|1> (ART-010: every hero in its own main colour with the mark of its tier,
+##        see Eco.HERO_COLORS_ON; 0: the job's sheet as it is),
 ##        --traps=<kind>:<x>:<y>,... (ECO-033, for staging: a level-1 `stakes` or `jaw` trap
 ##        stands on that cell as soon as it is open; nobody set it),
 ##        --fight-mode=<0|1|2> (ECO-021, see Eco.HERO_FIGHT_MODE; --moss-ignores-heroes is 2),
@@ -182,6 +184,7 @@ var bolts: Array = []               ## ECO-032: wizards' bolts flying: {cell, di
 var barrels: Array = []             ## ECO-032: barrels set down: {cell, owner, phys, magic}
 var skill_counts := {}              ## ECO-032: skill name -> times used in this run
 var hero_traps := Eco.HERO_TRAPS_ON ## ECO-033: the hunters set their own traps (--hero-traps=0|1)
+var hero_colors := Eco.HERO_COLORS_ON   ## ART-010: every hero in its own main colour, with the mark of its tier (--hero-colors=0|1); for heroes that come in after
 var hero_pool := Eco.HERO_POOL_ON   ## ECO-034: a hero's skills come from its job and tier (--hero-pool=0|1); for heroes that come in after
 ## ECO-033: traps standing in the map: {kind, cell, owner, phys, left, hold, caught, hold_left, inside, node, clip, t, shown_at, fade}
 var traps: Array = []
@@ -403,6 +406,8 @@ func _ready() -> void:
 			hero_traps = a.trim_prefix("--hero-traps=") != "0"
 		elif a.begins_with("--hero-pool="):
 			hero_pool = a.trim_prefix("--hero-pool=") != "0"
+		elif a.begins_with("--hero-colors="):
+			hero_colors = a.trim_prefix("--hero-colors=") != "0"
 		elif a.begins_with("--traps="):
 			for part in a.trim_prefix("--traps=").split(","):
 				var kxy := part.split(":")
@@ -1732,6 +1737,8 @@ func send_hero(k := 0, wave := 0) -> Node2D:
 		h.skills_on = hero_skills             # ECO-032
 		if hero_pool and h.kind < Eco.HERO_TIER.size():   # ECO-034
 			h.skills = Rules.hero_pool_skills(h.job, Eco.HERO_TIER[h.kind])
+	if hero_colors and h.kind < Eco.HERO_MAIN.size():       # ART-010
+		h.wear(Eco.HERO_MAIN[h.kind], Eco.HERO_TIER[h.kind])
 	_next_hero += 1
 	h.swung.connect(_on_hero_swung)
 	h.fell.connect(_on_hero_fell)

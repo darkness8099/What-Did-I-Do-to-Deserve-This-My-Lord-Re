@@ -12,11 +12,15 @@ extends Node2D
 ## The export's glow layer (drawn additively) is left out: the eyes and the trail of the
 ## blade are in the main sheet already, and that sheet is the look the user approved.
 ##
+## Colours (ART-010): `recolor` swaps colours of the sheet one for one (sprite_fx.gdshader), which is how one
+## sheet a job gives every hero its own main colour and the mark of its tier.
+##
 ## The node origin is the CELL CENTRE. Drawing only; no game logic.
 
 const FxShader := preload("res://scripts/fx/sprite_fx.gdshader")
 const FLOOR_Y := 0.43            ## cells below the cell centre: top of the floor lip (same as the moss)
 const CELL_PX := 64.0
+const SWAP_MAX := 32             ## as in the shader
 
 ## The exported scene (res://assets/spritekiln/<name>/<name>.tscn). Set before it enters the tree.
 var scene: PackedScene
@@ -44,6 +48,7 @@ var dissolve := 0.0:
 
 var _spr: AnimatedSprite2D
 var _mat: ShaderMaterial
+var _swaps: Array = []           ## [[from, to], ...] as "rrggbb"
 var _len := {}                   ## clip -> seconds
 var _loop := {}                  ## clip -> bool
 var _event_at := {}              ## clip -> {event -> seconds into the clip}
@@ -62,6 +67,35 @@ func _ready() -> void:
 	_read_clips()
 	flash = flash
 	dissolve = dissolve
+	_apply_swaps()
+
+
+## ART-010. Every colour `from` of the sheet is shown as `to`: `pairs` is [[from, to], ...], "rrggbb" each
+## (scripts/hero/hero_colors.gd). An empty list shows the sheet as it is.
+func recolor(pairs: Array) -> void:
+	_swaps = pairs
+	_apply_swaps()
+
+
+func _apply_swaps() -> void:
+	if _mat == null:
+		return
+	var from := PackedVector3Array()
+	var to := PackedVector3Array()
+	for p: Array in _swaps:
+		if from.size() >= SWAP_MAX:
+			push_warning("hero_look: more than %d colours to swap, the rest are left" % SWAP_MAX)
+			break
+		var a := Color.html(p[0])
+		var b := Color.html(p[1])
+		from.append(Vector3(a.r8, a.g8, a.b8))
+		to.append(Vector3(b.r, b.g, b.b))
+	var n := from.size()
+	from.resize(SWAP_MAX)
+	to.resize(SWAP_MAX)
+	_mat.set_shader_parameter("swap_from", from)
+	_mat.set_shader_parameter("swap_to", to)
+	_mat.set_shader_parameter("swap_count", n)
 
 
 func has_clip(clip: StringName) -> bool:

@@ -1,0 +1,13 @@
+spritekiln: 1
+name: warrior_t0
+extends: ../warrior/warrior.yaml
+
+# ART-010: the warrior of tier 0, the same as ../warrior but for the crest on the helm (no crest; the warrior's own
+# is the tier-two one). Only the size is here; the crest's colour is swapped in the game (scripts/hero/hero_colors.gd).
+brief:
+  summary: The warrior of ../warrior/warrior.yaml with the helm's crest of tier 0 (height 0.0; 0.055 in the base).
+  reference: ../warrior/splash.png
+  head: "as the warrior's: open-faced steel helm with a gold lip, a short dark beard, two tall dark eyes, no nose"
+
+use:
+  - {kit: helmet, as: helmet, at: head, with: {crest: 0.0, nasal: false, opening: 0.38, low: 0.07, brow: 0.235, trim: true}}

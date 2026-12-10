@@ -14,6 +14,8 @@ brief:
   palette_notes: [navy blue, gold trim, brick red cape, cream cloth, brown leather, brown hair]
 
 ramps:
+  tier: ["#0d0f2d", "#1f2559", "#303c85", "#4560b5", "#7090d5", "#b0c8f1"]      # ART-010: the shoulder pieces; the game swaps them for the tier's colour (here: the tunic's own, one step off)
+  tier_hem: ["#280a0d", "#5e1a1b", "#8e2a27", "#b84035", "#d8604b"]      # ART-010: the border along the cape's hem; the game swaps it for the tier's colour (here: the cape's own, one step off)
   tunic:   ["#0d0f2c", "#1f2558", "#303c84", "#4560b4", "#7090d4", "#b0c8f0"]
   gold:    ["#2a1a08", "#6a4614", "#a87a24", "#d8aa40", "#f0d070", "#fff2b8"]
   cape:    ["#280a0c", "#5e1a1a", "#8e2a26", "#b84034", "#d8604a"]
@@ -27,6 +29,8 @@ ramps:
   fx_tail: ["#86bef0"]
 
 materials:
+  tier:    {ramp: tier, finish: soft}
+  tier_hem: {ramp: tier_hem, finish: matte, two_sided: true}
   cloth:   {ramp: tunic, finish: soft}
   boot:    {ramp: tunic, finish: soft}
   face:    {ramp: tunic, finish: soft}          # the shield's face
@@ -76,6 +80,10 @@ parts:
         prims:
           - box: {c: [0, -0.095, 0], half: [0.5, 0.025, 0.5]}
   cape:            # kept behind the back, so the body shows from the side
+    paint:           # ART-010: a border along the hem, the tier's colour in the game
+      - material: tier_hem
+        prims:
+          - box: {c: [0, -0.325, -0.2], half: [0.6, 0.045, 0.6]}
     cut:
       - plane: {n: [0, 1, 0], at: 0}
       - plane: {n: [0, -1, 0.1], c: [0, -0.42, -0.12]}
@@ -96,7 +104,7 @@ parts:
         prims:
           - sphere: {c: "@wrist_L", r: 0.137}
   pauldron_L:
-    material: cloth
+    material: tier
     space: shoulder_L
     prims:
       - ellipsoid: {c: [0.02, 0.035, 0], r: [0.115, 0.085, 0.115]}

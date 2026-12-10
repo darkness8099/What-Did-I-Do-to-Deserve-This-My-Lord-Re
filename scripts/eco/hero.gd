@@ -49,6 +49,7 @@ const Spec := preload("res://scripts/burrow/grid_spec.gd")
 const Eco := preload("res://scripts/eco/eco_spec.gd")
 const Rules := preload("res://scripts/eco/eco_rules.gd")
 const HeroLook := preload("res://scripts/hero/hero_look.gd")
+const HeroColors := preload("res://scripts/hero/hero_colors.gd")
 
 ## Its blow lands on cell `at`.
 signal swung(h: Node2D, at: Vector2i)
@@ -84,6 +85,15 @@ const LOOKS := {
 	"戦士": preload("res://assets/spritekiln/warrior/warrior.tscn"),
 	"ハンター": preload("res://assets/spritekiln/hunter/hunter.tscn"),
 	"魔法使い": preload("res://assets/spritekiln/mage/mage.tscn"),
+}
+## ART-010. Job -> tier -> the sprites of that tier, where the tier changes a shape and not only a colour: the
+## crest on the warrior's helm (none at tier 0, low at tier 1; LOOKS has the tier-two one, which tier 3 keeps
+## until a taller one is made).
+const TIER_LOOKS := {
+	"戦士": {
+		0: preload("res://assets/spritekiln/warrior_t0/warrior_t0.tscn"),
+		1: preload("res://assets/spritekiln/warrior_t1/warrior_t1.tscn"),
+	},
 }
 ## ART-009 / ECO-033. Skill -> the job's own clip for setting that thing down, where its sprites have one (the
 ## hunter: a keg, a bundle of stakes, a folded jaw trap). The clip's `place` event is the first frame without the
@@ -195,6 +205,35 @@ var _heal_carry := 0.0             ## ECO-032: parts of a point of HP not yet gi
 var _look: HeroLook                ## ART-009: its sprites (hero_look.gd); null for a job still drawn in code
 
 
+func _set_look(scene: PackedScene) -> void:
+	if _look != null:
+		remove_child(_look)
+		_look.queue_free()
+	_look = HeroLook.new()
+	_look.scene = scene
+	_look.show_behind_parent = true       # the marks over its head stay on top
+	add_child(_look)
+
+
+## ART-010. Its own main colour (a number of HeroColors.MAIN for its job) and the mark of its tier (0..3), on the
+## job's sprites. Called after `setup`; a job without sprites or a number out of range is left as it is.
+func wear(main: int, tier: int) -> void:
+	if _look == null:
+		return
+	var by_tier: Dictionary = TIER_LOOKS.get(job, {})
+	if by_tier.has(tier):
+		_set_look(by_tier[tier])
+	var pairs: Array = []
+	var mains: Array = HeroColors.MAIN.get(job, [])
+	var tiers: Array = HeroColors.TIER.get(job, [])
+	if main >= 0 and main < mains.size():
+		pairs.append_array(mains[main])
+	if tier >= 0 and tier < tiers.size():
+		pairs.append_array(tiers[tier])
+	_look.recolor(pairs)
+	_sync()
+
+
 ## Comes in on open cell `at` as hero number `k` of Eco.HERO_KINDS.
 func setup(g: RefCounted, id: int, at: Vector2i, k: int) -> void:
 	grid = g
@@ -230,10 +269,7 @@ func setup(g: RefCounted, id: int, at: Vector2i, k: int) -> void:
 				known[Vector2i(x, y)] = true
 	z_index = 3
 	if LOOKS.has(job) and _look == null:
-		_look = HeroLook.new()
-		_look.scene = LOOKS[job]
-		_look.show_behind_parent = true       # the marks over its head stay on top
-		add_child(_look)
+		_set_look(LOOKS[job])
 	phase = Phase.ENTER
 	_t = 0.0
 	_dur = ENTER_SECONDS

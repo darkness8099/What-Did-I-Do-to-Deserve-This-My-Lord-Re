@@ -487,6 +487,17 @@ const HERO_POOL := {
 }
 const HERO_POOL_LEVEL_ONE: Array[String] = ["disguise", "torch"]
 const HERO_TIER: Array[int] = [0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2]
+## ART-010 (the user, 2026-12-10: 「可以，开始做」 on the third preview). One sheet a job, and every hero in
+## its own colours: a main colour that says who it is, and a small block in the colour of its tier (zero plain
+## brown, one white, two gold, three vermilion) - the border of the swordsman's cape and its shoulder pieces,
+## the crest on the warrior's helm (its size too), the mage's trim, the hunter's short mantle. The colours are
+## swapped in the game (scripts/hero/hero_colors.gd, written by art_src/hero_colors.py).
+## HERO_MAIN is the main colour of each of the nineteen heroes, a number of HeroColors.MAIN for its job (0 is
+## the sheet's own). Which hero has which is the AI's choice: no two heroes of a job share one, but for the
+## hunter who comes twice and keeps hers (as the returning heroes of the original keep theirs). The tier shown
+## is HERO_TIER, whether the skill pool is on or not.
+const HERO_COLORS_ON := true
+const HERO_MAIN: Array[int] = [0, 0, 1, 0, 1, 1, 2, 3, 2, 2, 0, 1, 3, 4, 4, 3, 4, 0, 2]
 const TRAP_SKILLS: Array[String] = ["stakes", "jaw"]
 const TRAP_ROWS := 3
 const TRAP_GAP := 6

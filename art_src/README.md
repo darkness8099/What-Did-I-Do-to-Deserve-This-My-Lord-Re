@@ -112,4 +112,15 @@ python -m venv .venv; .venv\Scripts\pip install "spritekiln[fast]"
 - 魔法师的杖另用一根不跟前臂转的骨头定方向（职业规格里重写配件的 `staff` 骨头，`inherit_rot: false`）：`weapon_pitch` 是向前倾多少，`staff_side` 是向侧面倾多少。她的出手三段、放技能、倒下都整段重写：不挥砍，杖头指向目标、光球闪一下（部件 `flare`，按通道 `flare` 显示），魔法弹由游戏画；事件和时间跟共用的出手一样。站和走只改了拿杖那只手的位置（在 `animations` 里只写要改的通道就行）。
 - 猎人的 `down` 是朝前趴下（把共用那段前后反过来），背上的木桶才不会戳进地面。
 
+勇者的换色和档的记号（`ART-010`）：一个职业只有一套图，每个勇者的主色和表示档的那一小块是游戏里换色换出来的。
+
+- 要换色的部位在规格里各有自己的色带，颜色不能和别的部位共用：剑士的 `tunic`、`cape`（主色）和 `tier`、`tier_hem`（肩甲、披风下摆的边），战士的 `tunic` 和 `plume`（鬃冠），魔法师的 `tunic`、`hat`、`pants` 和 `gold`（全部饰边），猎人的 `hood`、`pants` 和 `tier`（短披肩）。
+- 换成什么颜色写在 `hero_colors.py` 里（各职业五个主色、四个档的颜色）。改了它或改了规格里这些色带之后，在本目录运行下面一条，重新写出 `scripts/hero/hero_colors.gd`；色带改了的职业还要重新渲染、导出。
+
+```powershell
+.venv\Scripts\python.exe hero_colors.py
+```
+
+- 战士鬃冠的大小也跟着档，这是形状，所以另有两套图：`warrior_t0`（没有鬃冠）、`warrior_t1`（矮），规格继承 `warrior`、只改鬃冠高度；`warrior` 自己是二档的。改了 `warrior` 之后这两套也要照战士那两条重新渲染、导出（把名字换掉）。
+
 改造型时先用 `spritekiln pose <规格> --dirs e,w` 看单帧，不到一秒出图。
