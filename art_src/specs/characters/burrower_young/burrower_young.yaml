@@ -1,0 +1,82 @@
+spritekiln: 1
+name: burrower_young
+extends: ../burrower/burrower.yaml
+camera: {pitch: 0, scale: 0.045, center: [0, 0.70, 0]}   # about seven tenths of the grown one
+remove: [parts.skirt_L, parts.cheek_L, parts.tail_tip]
+
+# The young of the tier-three creature: it has the grown one's skeleton and clips, but no armour yet.
+# Built from the design picture the user confirmed on 2026-12-11 (splash.png here).
+# Its walk carries it 0.52 units a turn like the grown one's, which is 11.6 px at this scale.
+brief:
+  summary: The young of the burrowing beast. A soft cream-pink ball on four very short legs, a row of five small violet scale buds along the back, one small plate on the forehead.
+  head: Big head, short blunt snout, big round yellow eyes with a dark pupil; no ears (the picture has small round ones; left out as agreed).
+  must_keep: [round cream-pink body, row of violet buds on the back, big yellow eyes, small pale claws]
+  simplify: Standing, not lying as in the picture; five buds instead of six; no ears.
+
+ramps:
+  skin: ["#5a342c", "#a8705e", "#dba48c", "#f3c9b0", "#fbdcc8", "#fff0e4"]
+
+materials:
+  armor:   {ramp: skin, finish: matte}
+  armor_b: {ramp: skin, finish: matte}
+  cream:   {ramp: skin, finish: matte, gamma: 0.7}
+  bud:     {ramp: armor, finish: matte}
+
+bones:
+  head: {scale: 1.9, pos: "[0, 0.70, 0.38 + neck]"}
+
+parts:
+  dome:            # the whole round body, one colour: nothing painted on it and no hem
+    line: false
+    prims:
+      - ellipsoid: {c: [0, 0.66, -0.02], r: [0.58, 0.66, 0.60]}
+    cut: []
+    paint: []
+  belly:
+    prims:
+      - ellipsoid: {c: [0, 0.50, -0.02], r: [0.48, 0.40, 0.54]}
+  buds:
+    material: bud
+    space: body
+    prims:
+      - ellipsoid: {c: [0.000, 1.084, 0.477], r: [0.12, 0.095, 0.115], align: [[0.000, 1.084, 0.477], [0.000, 2.102, 0.184]]}
+      - ellipsoid: {c: [0.000, 1.290, 0.237], r: [0.12, 0.095, 0.115], align: [[0.000, 1.290, 0.237], [0.000, 2.044, -0.507]]}
+      - ellipsoid: {c: [0.000, 1.348, -0.064], r: [0.12, 0.095, 0.115], align: [[0.000, 1.348, -0.064], [0.000, 1.621, -1.088]]}
+      - ellipsoid: {c: [0.000, 1.244, -0.355], r: [0.12, 0.095, 0.115], align: [[0.000, 1.244, -0.355], [0.000, 0.966, -1.377]]}
+      - ellipsoid: {c: [0.000, 1.025, -0.555], r: [0.12, 0.095, 0.115], align: [[0.000, 1.025, -0.555], [0.000, 0.328, -1.353]]}
+  tail:            # only a stub
+    prims:
+      - cone: {a: [0, -0.06, 0.10], b: [0, -0.16, -0.04], r: [0.16, 0.10]}
+  fore_L:
+    prims:
+      - sphere: {c: "@shoulder_L", r: 0.19}
+      - cone: {a: "@shoulder_L", b: "@elbow_L", r: [0.19, 0.18]}
+      - cone: {a: "@elbow_L", b: "@wrist_L", r: [0.18, 0.17]}
+  paw_L:
+    prims:
+      - ellipsoid: {c: [0, -0.09, 0.05], r: [0.19, 0.12, 0.21]}
+  claws_L:
+    prims:
+      - cone: {a: [-0.12, -0.10, 0.16], b: [-0.14, -0.175, 0.29], r: [0.06, 0.035]}
+      - cone: {a: [0.0, -0.09, 0.20], b: [0.0, -0.175, 0.34], r: [0.065, 0.035]}
+      - cone: {a: [0.12, -0.10, 0.16], b: [0.14, -0.175, 0.29], r: [0.06, 0.035]}
+  face:
+    prims:
+      - ellipsoid: {c: [0, 0.0, 0.08], r: [0.25, 0.22, 0.25]}
+      - cone: {a: [0, -0.06, 0.20], b: [0, -0.08, 0.31], r: [0.15, 0.11]}
+  helm:            # the one small plate on the forehead
+    material: bud
+    prims:
+      - ellipsoid: {c: [0, 0.185, 0.13], r: [0.085, 0.05, 0.11], rot: [0.45, 0, 0]}
+  eyering_L:
+    prims:
+      - sphere: {c: "[0.175 - 0.055*pulse(yaw, 0, 60), 0.01, 0.20 + 0.035*pulse(yaw, 0, 60)]", r: "0.085 + 0.012*pulse(yaw, 0, 60)"}
+  eye_L:
+    prims:
+      - sphere: {c: "[0.205 - 0.075*pulse(yaw, 0, 60), 0.01, 0.215 + 0.06*pulse(yaw, 0, 60)]", r: 0.068}
+  pupil_L:
+    material: ink
+    space: head
+    when: "eyes > 0.5"
+    prims:
+      - sphere: {c: "[0.245 - 0.11*pulse(yaw, 0, 60), 0.005, 0.235 + 0.10*pulse(yaw, 0, 60)]", r: 0.036}

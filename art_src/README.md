@@ -7,6 +7,7 @@
 - `spritekiln.toml`：工具的项目设置。
 - `specs/characters/<名字>/<名字>.yaml`：一个模型一份规格。
 - `specs/characters/*/out/`：渲染输出与缓存，不入库（见根目录 `.gitignore`）。
+- `gen/<名字>/`：规格里由脚本写出来的部分（现在只有三级魔物的鳞甲）。
 
 ## 约定
 
@@ -122,5 +123,27 @@ python -m venv .venv; .venv\Scripts\pip install "spritekiln[fast]"
 ```
 
 - 战士鬃冠的大小也跟着档，这是形状，所以另有两套图：`warrior_t0`（没有鬃冠）、`warrior_t1`（矮），规格继承 `warrior`、只改鬃冠高度；`warrior` 自己是二档的。改了 `warrior` 之后这两套也要照战士那两条重新渲染、导出（把名字换掉）。
+
+三级魔物（`ART-012`；成体 `burrower`，幼体 `burrower_young` 继承成体的骨架和动作）：
+
+- 帧 128 像素，比一格大：探头和出手要伸进面前那一格。成体取景 0.0325（站着 64×47 像素，一格宽），幼体 0.045（约七成）。
+- 成体的规格是生成的，不要直接改：圆顶上的鳞甲是一层一片画上去的，位置由 `gen/burrower/plates.py` 算；`gen/burrower/build.py` 把它填进模板 `gen/burrower/burrower.tpl.yaml`，写出 `specs/characters/burrower/burrower.yaml`。改成体就改模板或 `plates.py`，再运行：
+
+```powershell
+.venv\Scripts\python.exe gen/burrower/build.py
+```
+
+- 成体改了以后幼体也要重新渲染、导出。两只各两条：
+
+```powershell
+.venv\Scripts\spritekiln render specs/characters/burrower/burrower.yaml --dirs e,s,w,n
+```
+
+```powershell
+.venv\Scripts\spritekiln godot specs/characters/burrower/burrower.yaml --project .. --dest assets/spritekiln
+```
+
+- 动作：`idle`、`walk`（一圈走四分之一格）、`attack`（挥爪）、`strike`（冲出墙的一击）、`peek`（探头等）、`bite`（从土里咬）、`down`。`attack`、`strike`、`bite` 有事件 `hit`，游戏拿它对时刻（`scripts/eco/burrower.gd` 的 `_paced`）。
+- 探头、钻进钻出时土块里的那一半是游戏切掉的，模型里照整只做。墙在上下时游戏把朝右的那张图转四分之一圈，所以 `peek`、`bite` 朝右的那一份要经得起转着看。
 
 改造型时先用 `spritekiln pose <规格> --dirs e,w` 看单帧，不到一秒出图。

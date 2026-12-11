@@ -44,11 +44,19 @@ extends Node2D
 ## The scene supplies `sense` and `prey_at` and settles what the signals report; this node
 ## changes neither the grid nor the ants.
 ##
-## The look is a placeholder drawn in code (no art yet).
+## The look (task ART-012): sprites pre-rendered with SpriteKiln, the grown one and the young one
+## (art_src/specs/characters/burrower and burrower_young), played by the heroes' sprite player
+## hero_look.gd. Out in a tunnel it is the whole animal. Going into a block, coming out of one,
+## and with its head out of one, the sprite is cut off at the face of the block, so what is
+## inside the soil does not show. Inside a block there is no sprite: the dark swelling and the
+## loosened soil behind it are still drawn in code.
 
 const Spec := preload("res://scripts/burrow/grid_spec.gd")
 const Eco := preload("res://scripts/eco/eco_spec.gd")
 const Rules := preload("res://scripts/eco/eco_rules.gd")
+const HeroLook := preload("res://scripts/hero/hero_look.gd")      # a sprite player; nothing in it is about heroes
+const LOOK_GROWN := preload("res://assets/spritekiln/burrower/burrower.tscn")
+const LOOK_YOUNG := preload("res://assets/spritekiln/burrower_young/burrower_young.tscn")
 
 ## It moved out of soil block `from` into the next one.
 signal moved(b: Node2D, from: Vector2i)
@@ -79,10 +87,14 @@ enum Phase { DAZE, WALK, DIVE, TUNNEL, LURK, BITE, EMERGE, STUCK, DEAD, DIG, LAY
 
 const FADE_SECONDS := 0.9
 const TRAIL_SECONDS := 8.0
-const C_BODY := Color("7b6394")
-const C_BELLY := Color("b9a3cf")
-const C_DARK := Color("3d3050")
-const C_EYE := Color("f4ecd0")
+const WALK_CYCLES_PER_CELL := 2.0    ## turns of the walk clip a cell. The clip is drawn for 4 (a quarter cell a turn); at 2 the legs go at about the clip's own pace and the feet slide a little
+const PEEK_OUT_PX := 26.0            ## head out of a block: how far the sprite stands from the block's centre, towards the tunnel (22 px of it show past the soil's lip)
+const BITE_LUNGE_PX := 10.0          ## biting from the block: how much further it comes out at the height of the bite
+const BODY_MID_PX := 23.0            ## the middle of the grown one's body above the ground under it: what it is turned about
+const STRIKE_HIT_AT := 0.6           ## bursting out: the part of the phase at which the clip's blow comes down
+const FIGHT_HIT_AT := 0.85           ## hitting out in the tunnel: the same
+const FADE_FROM := 0.6               ## dead: the part of FADE_SECONDS it stays whole for (the clip of it sinking down plays meanwhile)
+const CLIP_SPAN := 640.0             ## pixels: the side of the square the sprites show in
 const C_MOUND := Color(0.13, 0.08, 0.07, 0.6)
 const C_CRACK := Color(0.07, 0.04, 0.04, 0.85)
 const C_STAR := Color("ffe27a")
@@ -152,6 +164,9 @@ var _gone := false
 var _trail: Array[Dictionary] = [] ## {cell, t}: blocks it passed through lately
 var _dig_at := Vector2i(-1, -1)    ## the block it is hollowing out
 var _flinch := 0.0                 ## 1 right after an ant's bite, fading
+var _clip: Control                 ## ART-012: the sprites show only inside its rectangle
+var _grown: HeroLook
+var _kid: HeroLook
 
 
 ## Hatched in the open cell `at`, holding `nutrient`.
@@ -290,7 +305,8 @@ func advance(delta: float) -> void:
 			_trail.erase(m)
 	if phase == Phase.DEAD:
 		_fade += delta
-		modulate.a = clampf(1.0 - _fade / FADE_SECONDS, 0.0, 1.0)
+		modulate.a = clampf((FADE_SECONDS - _fade) / (FADE_SECONDS * (1.0 - FADE_FROM)), 0.0, 1.0)
+		_sync_look()
 		if _fade >= FADE_SECONDS and not _gone:
 			_gone = true
 			gone.emit(self)
@@ -613,7 +629,7 @@ func _shared_den_business() -> Dictionary:
 	return plan.get("step", {})
 
 
-# ------------------------------------------------------------------ placeholder look
+# ------------------------------------------------------------------ look
 
 func _f() -> float:
 	return clampf(_t / _dur, 0.0, 1.0)
@@ -623,6 +639,7 @@ func _sync() -> void:
 	if phase == Phase.WALK or phase == Phase.TUNNEL or phase == Phase.DIVE or phase == Phase.EMERGE or phase == Phase.STRIKE:
 		pos = Spec.center(cell).lerp(Spec.center(_next), _f())
 	position = pos * Spec.CELL_PX
+	_sync_look()
 	queue_redraw()
 
 
@@ -633,6 +650,119 @@ func depth() -> float:
 		Phase.EMERGE: return 1.0 - _f()
 		Phase.STRIKE: return 1.0 - _f()
 	return 1.0 if in_soil else 0.0
+
+
+func _make_look() -> void:
+	_clip = Control.new()
+	_clip.clip_contents = true
+	_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_clip)
+	_grown = HeroLook.new()
+	_grown.scene = LOOK_GROWN
+	_clip.add_child(_grown)
+	_kid = HeroLook.new()
+	_kid.scene = LOOK_YOUNG
+	_clip.add_child(_kid)
+
+
+## Seconds into `clip` so that its "hit" frame falls `hit_at` seconds into the phase; what is
+## left of the clip after it is hurried when the phase is shorter (as the heroes' blows are).
+func _paced(look: HeroLook, clip: StringName, hit_at: float) -> float:
+	var at: float = look.event_seconds(clip, &"hit")
+	if at < 0.0:
+		return _t
+	if _t < hit_at:
+		return maxf(_t - hit_at + at, 0.0)
+	var rest := maxf(_dur - hit_at, 0.05)
+	return at + (_t - hit_at) * maxf((look.clip_seconds(clip) - at) / rest, 1.0)
+
+
+## The point in the middle of the face of soil block `soil` towards the cell `out` of it, from this node (pixels).
+## The face as it is drawn: the soil's lip reaches Spec.WALL_RIM into the open cell.
+func _face_mid(soil: Vector2i, out: Vector2i) -> Vector2:
+	return (Spec.center(soil) + Vector2(out) * (0.5 + Spec.WALL_RIM)) * Spec.CELL_PX - position
+
+
+## ART-012. Poses the sprites from the phase it is in and the time into it, and cuts them off at
+## the face of the block it is going into, coming out of or looking out of.
+func _sync_look() -> void:
+	if not is_inside_tree():
+		return
+	if _clip == null:
+		_make_look()
+	var look: HeroLook = _kid if young else _grown
+	_kid.visible = young
+	_grown.visible = not young
+	look.flash = _flinch * 0.8
+	var shown := true
+	var at := Vector2.ZERO           # where the sprite's cell centre is, from this node
+	var turn := 0.0
+	var out := Vector2i.ZERO         # with a block's face in the way: the way out of that block
+	var edge := Vector2.ZERO         # and the middle of that face
+	var way := _next - cell
+	match phase:
+		Phase.DAZE:
+			look.face(dir)
+			look.pose(&"idle", _clock)
+		Phase.WALK:
+			look.face(way if way != Vector2i.ZERO else dir)
+			look.pose(&"walk", (total_moves + _f()) * WALK_CYCLES_PER_CELL * look.clip_seconds(&"walk"))
+		Phase.DIVE:
+			look.face(way)
+			look.pose(&"walk", (total_moves + _f()) * WALK_CYCLES_PER_CELL * look.clip_seconds(&"walk"))
+			out = -way
+			edge = _face_mid(_next, out)
+		Phase.EMERGE:
+			look.face(way)
+			look.pose(&"walk", (total_moves + _f()) * WALK_CYCLES_PER_CELL * look.clip_seconds(&"walk"))
+			out = way
+			edge = _face_mid(cell, out)
+		Phase.STRIKE:
+			look.face(way)
+			look.pose(&"strike", _paced(look, &"strike", _dur * STRIKE_HIT_AT))
+			out = way
+			edge = _face_mid(cell, out)
+		Phase.FIGHT:
+			look.face(dir)
+			look.pose(&"attack", _paced(look, &"attack", _dur * FIGHT_HIT_AT))
+		Phase.LURK, Phase.BITE, Phase.SNAP:
+			# The side view, pushed out of the block. In a block over or under the tunnel cell the
+			# same picture is turned a quarter, head down or head up.
+			var reach := PEEK_OUT_PX
+			if phase == Phase.LURK:
+				look.pose(&"peek", _t)
+			else:
+				look.pose(&"bite", _paced(look, &"bite", Eco.BURROWER_BITE_HIT_AT))
+				reach += BITE_LUNGE_PX * sin(PI * _f())
+			at = Vector2(face) * reach
+			if face.x != 0:
+				look.face(face)
+			else:
+				look.face(Vector2i.RIGHT)
+				turn = PI * 0.5 * face.y
+				at -= Vector2(0, HeroLook.FLOOR_Y * Spec.CELL_PX - BODY_MID_PX).rotated(turn)
+			out = face
+			edge = _face_mid(cell, out)
+		Phase.HELD:
+			look.face(dir)
+			look.pose(&"idle", _clock)
+			at.x = (1.0 + 2.0 * _flinch) * sin(_clock * 24.0)      # struggling
+		Phase.DEAD:
+			shown = not in_soil
+			look.pose(&"down", _fade)
+		_:
+			shown = not in_soil       # in a block: only the swelling shows
+			look.face(dir)
+			look.pose(&"idle", _clock)
+	_clip.visible = shown
+	var span := Vector2(CLIP_SPAN, CLIP_SPAN)
+	var corner := -span * 0.5
+	if out != Vector2i.ZERO:
+		corner = edge + Vector2(out) * CLIP_SPAN * 0.5 - span * 0.5      # only what is on the open side of the face
+	_clip.position = corner
+	_clip.size = span
+	look.rotation = turn
+	look.position = at - corner
 
 
 func _draw() -> void:
@@ -647,75 +777,31 @@ func _draw() -> void:
 	var d := depth()
 	if d > 0.0:
 		_draw_mound(d)
-	if d < 1.0:
-		_draw_body((1.0 - d) * (0.72 if young else 1.0))
-	if phase == Phase.LURK or phase == Phase.BITE or phase == Phase.SNAP:
-		_draw_head_out()
+	if phase == Phase.DAZE:
+		# stunned: stars going round over its head
+		var top := -14.0 if young else -27.0
+		for i in 3:
+			var a := _clock * 4.0 + TAU * i / 3.0
+			draw_circle(Vector2(cos(a) * 16.0, top + sin(a) * 5.0), 2.6, C_STAR)
 
 
-## Inside a block: a dark swelling with cracks, heaving a little as it moves.
+## Inside a block: a dark swelling with cracks, heaving a little as it moves. It lies in the
+## block: while the animal goes in or comes out, in the block it is going into or coming out of.
 func _draw_mound(k: float) -> void:
 	var heave := 1.0 + 0.06 * sin(_clock * 5.0) * (1.0 if phase == Phase.TUNNEL else 0.3)
 	if phase == Phase.DIG:
 		heave = 1.0 + 0.09 * sin(_clock * 11.0)      # scrabbling at the block behind it
 	elif phase == Phase.LAY:
 		heave = 1.0 + 0.1 * sin(_clock * 2.6)        # slow and heavy
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(heave, 2.0 - heave) * (0.6 + 0.4 * k))
+	var at := Vector2.ZERO
+	if phase == Phase.DIVE:
+		at = (Spec.center(_next) - pos) * Spec.CELL_PX
+	elif phase == Phase.EMERGE or phase == Phase.STRIKE:
+		at = (Spec.center(cell) - pos) * Spec.CELL_PX
+	draw_set_transform(at, 0.0, Vector2(heave, 2.0 - heave) * (0.6 + 0.4 * k))
 	draw_circle(Vector2.ZERO, 24.0, Color(C_MOUND.r, C_MOUND.g, C_MOUND.b, C_MOUND.a * k))
 	draw_arc(Vector2.ZERO, 24.0, 0.0, TAU, 28, Color(C_CRACK.r, C_CRACK.g, C_CRACK.b, C_CRACK.a * k), 2.0)
 	for i in 5:
 		var a := TAU * i / 5.0 + uid
 		draw_line(Vector2(cos(a), sin(a)) * 9.0, Vector2(cos(a + 0.25), sin(a + 0.25)) * 21.0, Color(C_CRACK.r, C_CRACK.g, C_CRACK.b, C_CRACK.a * k), 2.0)
 	draw_set_transform(Vector2.ZERO)
-
-
-## Out in a tunnel: the whole animal, seen along the way it faces.
-func _draw_body(k: float) -> void:
-	var turn := Vector2(dir).angle()
-	var wobble := 0.0
-	if phase == Phase.DAZE:
-		wobble = 0.16 * sin(_clock * 9.0)
-	elif phase == Phase.WALK:
-		wobble = 0.06 * sin(_clock * 12.0)
-	elif phase == Phase.HELD:
-		wobble = (0.1 + 0.2 * _flinch) * sin(_clock * 24.0)
-	elif phase == Phase.FIGHT:
-		wobble = 0.2 * sin(PI * _f()) * sin(_clock * 30.0)      # a lunge
-	draw_set_transform(Vector2.ZERO, turn + wobble, Vector2(k, k))
-	draw_colored_polygon(PackedVector2Array([Vector2(-14, -6), Vector2(-30, 0), Vector2(-14, 6)]), C_DARK)
-	for sx: float in [-9.0, 9.0]:
-		for sy: float in [-13.0, 13.0]:
-			draw_circle(Vector2(sx, sy), 4.5, C_DARK)
-	draw_set_transform(Vector2.ZERO, turn + wobble, Vector2(k * 1.0, k * 0.72))
-	draw_circle(Vector2(-2, 0), 19.0, C_DARK)
-	draw_circle(Vector2(-2, 0), 17.0, C_BODY)
-	draw_circle(Vector2(-4, 0), 9.0, C_BELLY)
-	draw_set_transform(Vector2.ZERO, turn + wobble, Vector2(k, k))
-	draw_circle(Vector2(17, 0), 10.5, C_DARK)
-	draw_circle(Vector2(17, 0), 9.0, C_BODY)
-	draw_circle(Vector2(20, -4.5), 2.2, C_EYE)
-	draw_circle(Vector2(20, 4.5), 2.2, C_EYE)
-	draw_set_transform(Vector2.ZERO)
-	if phase == Phase.DAZE:
-		for i in 3:
-			var a := _clock * 4.0 + TAU * i / 3.0
-			draw_circle(Vector2(cos(a) * 16.0, -24.0 + sin(a) * 5.0), 2.6, C_STAR)
-
-
-## Waiting: the head shows at the edge of the block. Biting: it shoots out to the tunnel
-## cell and back.
-func _draw_head_out() -> void:
-	var u := Spec.CELL_PX
-	var reach := u * 0.5 + 3.0 + 2.0 * sin(_clock * 3.0)
-	if phase == Phase.BITE or phase == Phase.SNAP:
-		reach = u * 0.5 + 3.0 + (u * 0.5 - 3.0) * sin(PI * _f())
-	var out := Vector2(face)
-	var side := Vector2(-out.y, out.x)
-	var neck_from := out * (u * 0.5 - 8.0)
-	var head := out * reach
-	draw_line(neck_from, head, C_DARK, 15.0)
-	draw_line(neck_from, head, C_BODY, 11.0)
-	draw_circle(head, 11.5, C_DARK)
-	draw_circle(head, 10.0, C_BODY)
-	draw_circle(head + out * 3.0 + side * 5.0, 2.4, C_EYE)
-	draw_circle(head + out * 3.0 - side * 5.0, 2.4, C_EYE)
