@@ -646,6 +646,56 @@ const BURROWER_HIT_SECONDS := 1.0    ## one blow once it is out in the tunnel
 const BURROWER_STRIKE_SECONDS := 0.35 ## bursting out of the wall
 const BURROWER_STRIKE_TIMES := 2     ## the blow it bursts out with counts as this many times its attack (the user: one extra hit; the size is the AI's)
 
+# ECO-035, a trial (the user, 2026-12-11: the soil is its ground, so it is slow out in a tunnel
+# and comes out of the soil as a hunter; 2026-12-12, after seeing the first round: it comes
+# right out at a hero instead of biting from the block, the hero gets a fright, and then it
+# fights in the tunnel as before. Every number here is the AI's and none is settled).
+# With the switch on a tier-three creature:
+#   - takes BURROWER_HUNTER_STEP_OPEN a cell in a tunnel and BURROWER_HUNTER_STEP_SOIL a block
+#     in the soil, and goes into a block in BURROWER_HUNTER_DIVE (walking out of one, with no
+#     block to move on to, still takes BURROWER_DIVE);
+#   - notices a hero in its 1x3 while it is moving from block to block too, not only between
+#     two moves;
+#   - bursts out at a hero anywhere in its 1x3, also one on the middle cell (before: it bit at
+#     that one from the block). The hero the blow lands on is stunned for
+#     BURROWER_HUNTER_SCARE: it neither moves nor hits meanwhile. Once for each hero that
+#     comes in (the user, 2026-12-13): a later burst at the same hero only hurts;
+#   - walking in a tunnel, stops and hits as soon as a hero is beside it, not only between two
+#     cells;
+#   - round three (the user, 2026-12-12): out in a tunnel, grown (not a young one still out of
+#     the soil), hungry (BURROWER_EAT_BELOW_HP) and with an ant unit on its cell or on one of the
+#     four beside it, stops and bites it. One ant a bite, with the same BURROWER_BITE_SECONDS,
+#     BURROWER_BITE_HEAL and share of nutrient as a bite from a block; still hungry and a unit
+#     still in reach, it bites again. A hero beside it comes first. No new number.
+# Not changed: once out it stands and fights (BURROWER_HIT_SECONDS a blow); the blow it comes
+# out with (BURROWER_STRIKE_TIMES); the HP a move costs, which is counted by moves, so a
+# creature that moves faster in the soil gets hungry sooner by the clock.
+# Off (the V key, --t3-hunter=0): everything as before, line for line. The self-test runs with
+# it off.
+const BURROWER_HUNTER_ON := true
+const BURROWER_HUNTER_STEP_OPEN := 1.8   ## seconds per cell in a tunnel (BURROWER_STEP_OPEN: 1.0)
+const BURROWER_HUNTER_STEP_SOIL := 0.8   ## seconds per block inside the soil (BURROWER_STEP_SOIL: 1.5)
+const BURROWER_HUNTER_DIVE := 0.4        ## seconds to go into a block (BURROWER_DIVE: 0.7)
+const BURROWER_HUNTER_SCARE := 1.5       ## seconds the hero it bursts out at is stunned
+
+# ECO-036, a trial (the user, 2026-12-14: it puts its head out when it senses ants; could it
+# watch for heroes the same way? The draft was the AI's, approved to try; no number is settled).
+# With the switch on, a tier-three creature in a block:
+#   - notices a hero within BURROWER_ALERT_SIGHT tunnel steps of an open cell right beside its
+#     block (the same measure as BURROWER_SIGHT for ants), hungry or not; not a disguised hero;
+#   - then stops, draws its back in and puts its head out on the side the nearest hero is, and
+#     watches for as long as a hero is in sight (no BURROWER_PATIENCE, no BURROWER_LURK_GAP).
+#     Its head is out, so a hero's blow reaches it there, as when it waits for ants;
+#   - a hero in its 1x3 brings it out, as without the trial;
+#   - with no hero in sight for BURROWER_ALERT_HOLD it draws its head in and goes on;
+#   - a hero comes before an ant it was waiting for; it bites no ant while it watches; digging
+#     a den is broken off (it starts again later), laying is not.
+# It notices between two moves, not in the middle of one (the draft said: also in the middle).
+# Off (the X key, --t3-alert=0): as before. The self-test runs with it off.
+const BURROWER_ALERT_ON := true
+const BURROWER_ALERT_SIGHT := 3          ## tunnel steps from the open cell beside its block
+const BURROWER_ALERT_HOLD := 1.5         ## seconds with no hero in sight before it draws its head in
+
 # --- digging power and upgrades (ECO-024): a trial of the first draft of DES-004, which the
 # user accepted on 2026-11-27 with no number settled. Both are switches and both are OFF by
 # default: with them off nothing below is read and a run is the same as before, line for line.

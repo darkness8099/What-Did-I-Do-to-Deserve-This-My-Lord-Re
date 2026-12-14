@@ -17,8 +17,17 @@ const C_ROCK_LIT := Color("70708a")
 const C_ROCK_DARK := Color("2f2e3b")
 const C_LINE := Color("120c11")
 
+## What of the map this node draws. A scene that wants something shown behind the soil and in
+## front of the back wall of the open cells (ART-013: a creature lying in a block, its back out
+## of the block's face) uses two of these nodes, PART_BACK under PART_GROUND, with that thing
+## between them.
+const PART_ALL := 0
+const PART_BACK := 1      ## only the back wall of the open cells
+const PART_GROUND := 2    ## soil, rock, their lips into the open cells and the frame; open cells left clear
+
 var grid: RefCounted
 var hover_cell := Vector2i(-1, -1)
+var part := PART_ALL
 
 var _u := Spec.CELL_PX
 var _ov: Node2D
@@ -88,9 +97,17 @@ func _draw() -> void:
 		for x in grid.cols:
 			var c := Vector2i(x, y)
 			match grid.kind(c):
-				Spec.SOIL: _draw_soil(c)
-				Spec.ROCK: _draw_rock(c)
-				_: _draw_cave(c)
+				Spec.SOIL:
+					if part != PART_BACK:
+						_draw_soil(c)
+				Spec.ROCK:
+					if part != PART_BACK:
+						_draw_rock(c)
+				_:
+					if part != PART_GROUND:
+						_draw_cave(c)
+	if part == PART_BACK:
+		return
 	for y in grid.rows:
 		for x in grid.cols:
 			if grid.is_open(Vector2i(x, y)):

@@ -58,6 +58,10 @@ extends Node2D
 ##        U upgrades on / off; with them on, the upgrade screen comes up when a wave is
 ##        over: there Q, E, C buy the next species for the mosses, the ants, the tier-three
 ##        creatures, and Enter or Space settles the wave and goes on,
+##        V the tier-three creature as a hunter of the soil (ECO-035, a trial: slow in a tunnel,
+##        quick in the soil, right out of the wall at a hero, who gets a fright, and soil flying
+##        where it breaks through) or as before,
+##        X the tier-three creature watching for heroes with its head out (ECO-036, a trial) or not,
 ##        Esc quit. For trying things out (they bring nutrient in from nowhere and raise the
 ##        ledger's starting total by as much): T puts a tier-three creature holding 30 on the
 ##        tunnel cell under the mouse, Y an ant unit holding 12.
@@ -70,6 +74,10 @@ extends Node2D
 ##        0: each hero's own row of the second game's table),
 ##        --hero-colors=<0|1> (ART-010: every hero in its own main colour with the mark of its tier,
 ##        see Eco.HERO_COLORS_ON; 0: the job's sheet as it is),
+##        --t3-hunter=<0|1> (ECO-035: the tier-three creature as a hunter of the soil, see
+##        Eco.BURROWER_HUNTER_ON; 0: as before. The self-test runs with it off),
+##        --t3-alert=<0|1> (ECO-036: the tier-three creature watches for heroes, see
+##        Eco.BURROWER_ALERT_ON; 0: as before. The self-test runs with it off),
 ##        --traps=<kind>:<x>:<y>,... (ECO-033, for staging: a level-1 `stakes` or `jaw` trap
 ##        stands on that cell as soon as it is open; nobody set it),
 ##        --fight-mode=<0|1|2> (ECO-021, see Eco.HERO_FIGHT_MODE; --moss-ignores-heroes is 2),
@@ -185,6 +193,8 @@ var barrels: Array = []             ## ECO-032: barrels set down: {cell, owner, 
 var skill_counts := {}              ## ECO-032: skill name -> times used in this run
 var hero_traps := Eco.HERO_TRAPS_ON ## ECO-033: the hunters set their own traps (--hero-traps=0|1)
 var hero_colors := Eco.HERO_COLORS_ON   ## ART-010: every hero in its own main colour, with the mark of its tier (--hero-colors=0|1); for heroes that come in after
+var alert := Eco.BURROWER_ALERT_ON    ## ECO-036: the tier-three creature watches for heroes with its head out (`X`, --t3-alert=0|1)
+var hunter := Eco.BURROWER_HUNTER_ON  ## ECO-035: the tier-three creature as a hunter of the soil, and the soil flying where it breaks through (`V`, --t3-hunter=0|1)
 var hero_pool := Eco.HERO_POOL_ON   ## ECO-034: a hero's skills come from its job and tier (--hero-pool=0|1); for heroes that come in after
 ## ECO-033: traps standing in the map: {kind, cell, owner, phys, left, hold, caught, hold_left, inside, node, clip, t, shown_at, fade}
 var traps: Array = []
@@ -406,6 +416,10 @@ func _ready() -> void:
 			hero_traps = a.trim_prefix("--hero-traps=") != "0"
 		elif a.begins_with("--hero-pool="):
 			hero_pool = a.trim_prefix("--hero-pool=") != "0"
+		elif a.begins_with("--t3-hunter="):
+			hunter = a.trim_prefix("--t3-hunter=") != "0"
+		elif a.begins_with("--t3-alert="):
+			alert = a.trim_prefix("--t3-alert=") != "0"
 		elif a.begins_with("--hero-colors="):
 			hero_colors = a.trim_prefix("--hero-colors=") != "0"
 		elif a.begins_with("--traps="):
@@ -445,6 +459,9 @@ func _ready() -> void:
 	_camera = Camera2D.new()
 	add_child(_camera)
 	_build_hud()
+	if _selftest:
+		hunter = false                    # ECO-035: the self-test checks the rules as they were
+		alert = false                     # ECO-036: the same
 	var demo_from_args := demo_on
 	load_map(map_kind, map_seed)
 	demo_on = demo_from_args
@@ -503,8 +520,17 @@ func load_map(kind: String, seed := Eco.GEN_SEED) -> void:
 	_world = Node2D.new()
 	add_child(_world)
 	move_child(_world, 0)
+	# ART-013: the map in two layers, so that a tier-three creature lying in a block is drawn
+	# behind the soil and its lips and in front of the back wall of the open cells (z -1).
+	var back := Node2D.new()
+	back.set_script(MapScript)
+	back.part = MapScript.PART_BACK
+	back.z_index = -2
+	_world.add_child(back)
+	back.setup(grid)
 	map = Node2D.new()
 	map.set_script(MapScript)
+	map.part = MapScript.PART_GROUND
 	_world.add_child(map)
 	map.setup(grid)
 	soil = Node2D.new()
@@ -832,6 +858,10 @@ func _spawn_burrower(c: Vector2i, nutrient: int, from_egg := false, out := false
 	b.foe_near = _burrower_foe_near
 	b.stays_by_den = stay_by_den
 	b.shared_dens = shared_dens
+	b.hunter = hunter
+	b.alert = alert
+	b.soil_over = true
+	b.foe_sense = _burrower_foe_sense
 	b.setup(grid, rng, _next_uid, c, nutrient)
 	_next_uid += 1
 	_born(b, "t3")
@@ -847,6 +877,7 @@ func _spawn_burrower(c: Vector2i, nutrient: int, from_egg := false, out := false
 	b.taken.connect(_on_burrower_taken)
 	b.settled.connect(_on_burrower_settled)
 	b.struck.connect(_on_burrower_struck)
+	b.stirred.connect(_on_burrower_stirred)
 	burrowers.append(b)
 	if from_egg:
 		if out:
@@ -908,14 +939,58 @@ func _on_burrower_bit(b: Node2D, a: Node2D) -> void:
 	counts.burrower_bites += 1
 	if not a.alive:
 		counts.ant_eaten += 1
-	fx.ring(Spec.center(b.cell + b.face) * Spec.CELL_PX, Color("ffd76a"), 6.0, 26.0, 0.35)
+	if b.in_soil:
+		fx.ring(Spec.center(b.cell + b.face) * Spec.CELL_PX, Color("ffd76a"), 6.0, 26.0, 0.35)
+	else:
+		# ECO-035, round three: bitten out in a tunnel, where the unit is
+		counts.t3_open_bites = int(counts.get("t3_open_bites", 0)) + 1
+		fx.ring(a.position, Color("ffd76a"), 6.0, 26.0, 0.35)
+		if _warp == 1:
+			fx.spark(a.position + Vector2(0, 8), Color("ffd76a"))
 	if _log:
-		print("[eco] t=%.2f creature %d in %s takes an ant of unit %d at %s (+%d nutrient): hp %d, carries %d; the unit has %d left" % [sim_time, b.uid, b.cell, a.uid, a.cell, got, b.hp, b.carried, a.members])
+		print("[eco] t=%.2f creature %d %s %s takes an ant of unit %d at %s (+%d nutrient): hp %d, carries %d; the unit has %d left" % [sim_time, b.uid, "in" if b.in_soil else "out in the tunnel at", b.cell, a.uid, a.cell, got, b.hp, b.carried, a.members])
 
 
-func _on_burrower_broke_soil(_b: Node2D, at: Vector2) -> void:
-	if _warp == 1:
+## ART-013. It moves through a block beside the open cell that lies `out` of the face at `at`:
+## dust comes off that face into the tunnel, with a few crumbs that fall to the floor.
+func _on_burrower_stirred(_b: Node2D, at: Vector2, out: Vector2i) -> void:
+	if _warp != 1:
+		return
+	var under := Spec.cell_of(at / Spec.CELL_PX + Vector2(out) * 0.25)
+	for i in 6:
+		if not grid.is_open(under + Vector2i.DOWN):
+			break
+		under += Vector2i.DOWN
+	fx.dust(at, Vector2(out), (Spec.center(under).y + TRAP_FLOOR_Y) * Spec.CELL_PX, C_SOIL_CHIP)
+
+
+## `at` is the middle of the side between its cell and the other one. ECO-035, with the trial
+## on: soil thrown towards the open side, more of it the harder it breaks through.
+func _on_burrower_broke_soil(b: Node2D, at: Vector2) -> void:
+	if b.phase == Burrower.Phase.WATCH:
+		counts.t3_watches = int(counts.get("t3_watches", 0)) + 1
+		if _log:
+			print("[eco] t=%.2f creature %d in %s puts its head out towards %s to watch a hero" % [sim_time, b.uid, b.cell, b.face])
+	if _warp != 1:
+		return
+	if not hunter or b.phase == Burrower.Phase.DIG:
 		fx.chips(at, C_SOIL_CHIP, 5)
+		return
+	var out: Vector2 = (at - Spec.center(b.cell) * Spec.CELL_PX).normalized() * (1.0 if b.in_soil else -1.0)
+	var size := 0.5
+	match b.phase:
+		Burrower.Phase.STRIKE: size = 1.0
+		Burrower.Phase.EMERGE: size = 0.7
+		Burrower.Phase.SNAP: size = 0.55
+		Burrower.Phase.LURK: size = 0.35
+		Burrower.Phase.WATCH: size = 0.35
+	var under := Spec.cell_of((at + out * 8.0) / Spec.CELL_PX)      # the open cell; the clods fall to the floor under it
+	for i in 6:
+		if not grid.is_open(under + Vector2i.DOWN):
+			break
+		under += Vector2i.DOWN
+	fx.burst(at, out, size, (Spec.center(under).y + TRAP_FLOOR_Y) * Spec.CELL_PX, C_SOIL_CHIP)
+	fx.scar(at, out, size)
 
 
 func _on_burrower_died(b: Node2D, had: int) -> void:
@@ -1826,6 +1901,22 @@ func _burrower_foe_near(b: Node2D) -> bool:
 	return not heroes.is_empty() and hero_near(b.cell) != null
 
 
+## ECO-036. The way to the open cell beside its block that a hero is within
+## Eco.BURROWER_ALERT_SIGHT tunnel steps of: the side of the nearest hero. ZERO for none.
+func _burrower_foe_sense(b: Node2D) -> Vector2i:
+	var best := Vector2i.ZERO
+	if heroes.is_empty():
+		return best
+	var least := 999
+	for d: Vector2i in Rules.burrower_windows(b.cell, grid):
+		var near: Dictionary = Rules.cells_within(b.cell + d, Eco.BURROWER_ALERT_SIGHT, grid)
+		for h in heroes:
+			if h.present and h.disguise == 0 and near.has(h.cell) and int(near[h.cell]) < least:
+				least = int(near[h.cell])
+				best = d
+	return best
+
+
 ## Everything a hero's blow on cell `c` lands on: crawling mosses and ant units standing there,
 ## and a tier-three creature out in the tunnel there or with its head out on that cell.
 func hero_foes_at(c: Vector2i) -> Array[Node2D]:
@@ -2138,7 +2229,15 @@ func _on_burrower_struck(b: Node2D, times: int) -> void:
 		return
 	if not b.in_soil and h.cell != b.cell:
 		b.dir = h.cell - b.cell
+	if times > 1 and hunter and _warp == 1:
+		fx.spark((b.position + h.position) * 0.5 + Vector2(0, -6))       # ECO-035
 	_hurt_hero(h, _damage(Rules.level_stat("t3", b.level, "atk") * times, h.def), "tier3 strike" if times > 1 else "tier3")
+	if times > 1 and hunter and h.alive and not h.scared:
+		h.scared = true                         # once for each hero that comes in (the user, 2026-12-13)
+		h.stun(Eco.BURROWER_HUNTER_SCARE)       # ECO-035: the fright of it coming out of the wall
+		counts.t3_scares = int(counts.get("t3_scares", 0)) + 1
+		if _log:
+			print("[eco] t=%.2f creature %d bursts out at %s: hero %d is stunned for %.1f s" % [sim_time, b.uid, b.cell, h.uid, Eco.BURROWER_HUNTER_SCARE])
 
 
 ## It leaves what it brought in the soil around it; that much is new to the map.
@@ -3474,6 +3573,18 @@ func _unhandled_input(event: InputEvent) -> void:
 					_say("三级魔物：幼体孵出时钻到通道里，走一段再钻进土；这段时间饿着的蚂蚁会咬它（第四次试验）" if young_out else "三级魔物：幼体直接在窝门那块土里出生（第三次试验）")
 				else:
 					_say("各有各的窝时幼体在土里出生；先按 J 回到窝共用")
+			KEY_X:
+				alert = not alert
+				for b in burrowers:
+					b.alert = alert
+				_refresh_view_label()
+				_say("三级魔物：警戒勇者（试验）。朝通道的面外 %d 格以内有勇者就停下、缩回背甲、探头盯着；勇者进了 1×3 照旧冲出；勇者走出视线 %.1f 秒后缩回去接着走" % [Eco.BURROWER_ALERT_SIGHT, Eco.BURROWER_ALERT_HOLD] if alert else "三级魔物：不警戒勇者（改之前：勇者进了 1×3 才有反应）")
+			KEY_V:
+				hunter = not hunter
+				for b in burrowers:
+					b.hunter = hunter
+				_refresh_view_label()
+				_say("三级魔物：土里的猎手（试验）。通道里 %.1f 秒一格、土里 %.1f 秒一格；在土里走着也会发现勇者，勇者一进它的 1×3 就冒出来（不再从墙里咬），被扑中的勇者吓晕 %.1f 秒（每个勇者进场后只晕一次）；出来以后站着对打；在通道里饿了会咬身边的蚂蚁单位；破土有土块和尘" %[Eco.BURROWER_HUNTER_STEP_OPEN, Eco.BURROWER_HUNTER_STEP_SOIL, Eco.BURROWER_HUNTER_SCARE] if hunter else "三级魔物：改之前的样子（通道里 %.1f 秒一格、土里 %.1f 秒一格；勇者在墙边那格时从墙里咬）" % [Eco.BURROWER_STEP_OPEN, Eco.BURROWER_STEP_SOIL])
 			KEY_K:
 				if shared_dens:
 					_say("窝共用的时候没有守窝这回事；先按 J 回到前两次试验")
@@ -3548,7 +3659,7 @@ func _refresh_view_label() -> void:
 		return
 	_view_label.text = "视图：%s  [Z / 滚轮]    地图 %d×%d%s    三级魔物：%s    勇者：[1]–[9][0][-] 放原作二代前三关的各波，%s [M]" % [VIEW_NAME[view], grid.cols, grid.rows,
 		"  种子 %d [N 换图]" % map_seed if map_kind == "gen" else "（固定测试图）",
-		("窝共用，%s  [J、H 切换]" % ("幼体出土、蚂蚁会咬" if young_out else "幼体在土里出生")) if shared_dens else ("各有各的窝，%s  [J、K 切换]" % ("守在窝附近" if stay_by_den else "不守窝")),
+		(("窝共用，%s  [J、H 切换]" % ("幼体出土、蚂蚁会咬" if young_out else "幼体在土里出生")) if shared_dens else ("各有各的窝，%s  [J、K 切换]" % ("守在窝附近" if stay_by_den else "不守窝"))) + ("，土里的猎手 [V]" if hunter else "，改前的走法 [V]") + ("，警戒勇者 [X]" if alert else "，不警戒 [X]"),
 		["身旁的都打", "只打挡路的", "苔不参战", "原作的打法"][fight_mode] + ("" if hero_orig else "（旧规则 [O]）") + ("" if hero_skills or not hero_orig else "（无技能 [I]）")]
 	_refresh_title()
 

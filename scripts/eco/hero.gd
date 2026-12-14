@@ -101,6 +101,14 @@ const TIER_LOOKS := {
 const PLACE_CLIPS := {"bomb": &"place", "stakes": &"place_stakes", "jaw": &"place_jaw"}
 const WALK_CYCLES_PER_CELL := 2.0  ## ART-009: turns of the walk clip per cell walked. One turn carries the body half a cell (hero_base.yaml), so the feet do not slide
 const FALL_DISSOLVE_FROM := 0.5    ## ART-009: seconds into the fall at which the sprite starts to dissolve
+# ECO-035, the look of a fright (drawn in code; none of it is a rule)
+const STUN_POP_SECONDS := 0.3      ## the start: it jumps, lines fly out round its head and a "!" stands over it
+const STUN_HOP_PX := 9.0           ## how high it jumps
+const STUN_END_SECONDS := 0.3      ## the end: the stars go out over this long
+const STUN_RING_Y := -52.0         ## pixels: where the stars go round, above the bar and the pips
+const STUN_HEAD_Y := -16.0         ## pixels: about the middle of its head
+const C_STUN := Color("ffe27a")
+const C_STUN_DARK := Color(0.09, 0.06, 0.06, 0.8)
 const STEP := {"L": Vector2i(-1, 0), "R": Vector2i(1, 0), "U": Vector2i(0, -1), "D": Vector2i(0, 1)}
 
 var grid: RefCounted
@@ -176,7 +184,9 @@ var morale_plus := 0               ## its own bonus on every change of it
 var skills := {}                   ## skill name -> level 1 .. 3
 var cool := {}                     ## skill name -> turns until it can be used again
 var boost: Array[int] = [0, 0, 0]  ## turns left on each layer of the attack boost
-var disguise := 0                  ## the level of the disguise it is in; 0: none
+var stunned := 0.0                 ## ECO-035: seconds it still stands frightened: it neither moves nor hits (a tier-three creature burst out at it)
+var scared := false                ## ECO-035: it has had its fright. A hero is frightened once from the time it comes in (the user, 2026-12-13); the scene asks and sets it.
+var disguise := 0                 ## the level of the disguise it is in; 0: none
 var safe_turns := 0                ## turns nothing hurts it (just disguised)
 var bomb_turns := 0                ## turns until the barrel it set goes off; it does not hit meanwhile
 var bomb_rest := 0                 ## turns until it may set another
@@ -203,6 +213,7 @@ var _mode_before := Mode.SEARCH    ## ECO-031: what it was about when the chase 
 var _rng := RandomNumberGenerator.new()
 var _heal_carry := 0.0             ## ECO-032: parts of a point of HP not yet given
 var _look: HeroLook                ## ART-009: its sprites (hero_look.gd); null for a job still drawn in code
+var _stun_age := 0.0               ## ECO-035: seconds since the fright it is in began
 
 
 func _set_look(scene: PackedScene) -> void:
@@ -298,6 +309,13 @@ func hurt(damage: int) -> void:
 	fell.emit(self)
 
 
+## ECO-035. A fright: for `seconds` it stays as it is, in the middle of whatever it was doing.
+func stun(seconds: float) -> void:
+	if alive and present:
+		_stun_age = 0.0                   # a second fright while it is in one starts the look over
+		stunned = maxf(stunned, seconds)
+
+
 func advance(delta: float) -> void:
 	age += delta
 	_clock += delta
@@ -309,6 +327,11 @@ func advance(delta: float) -> void:
 		if _fade >= FADE_SECONDS and not _gone:
 			_gone = true
 			gone.emit(self)
+		_sync()
+		return
+	if stunned > 0.0:
+		stunned = maxf(stunned - delta, 0.0)
+		_stun_age += delta
 		_sync()
 		return
 	var left_t := delta
@@ -781,6 +804,11 @@ func _sync_look() -> void:
 	_look.lift = 18.0 * (1.0 - k) if phase == Phase.ENTER else 0.0      # drops in from above
 	_look.flash = _flash * 0.8
 	_look.modulate = Color(0.72, 1.0, 0.70) if disguise > 0 else Color.WHITE   # ECO-032: disguised (placeholder)
+	if stunned > 0.0:
+		# ECO-035: it jumps with the fright and then stands there, stars over its head (_draw_stun)
+		_look.lift += STUN_HOP_PX * sin(PI * clampf(_stun_age / STUN_POP_SECONDS, 0.0, 1.0))
+		_look.pose(&"idle", _clock)
+		return
 	match phase:
 		Phase.WALK:
 			_look.face(dir)
@@ -861,6 +889,8 @@ func _draw() -> void:
 ## 2026-12-08: no HP hung over a character's head); the debug overlay of the scene lists it.
 func _draw_marks(rise: float, o: Vector2) -> void:
 	var w := 36.0
+	if stunned > 0.0:
+		_draw_stun(o)
 	if skills_on:
 		# ECO-032 (placeholders): a bar for fighting spirit, a pip for each layer of the
 		# boost, a ring while disguised, a spark while it uses a skill
@@ -873,3 +903,58 @@ func _draw_marks(rise: float, o: Vector2) -> void:
 		if phase == Phase.CAST:
 			var glow := 1.0 - clampf(_t / _dur, 0.0, 1.0)
 			draw_circle(o + Vector2(0, -34), 4.0 + 5.0 * glow, Color(1.0, 0.92, 0.5, 0.35 + 0.5 * glow))
+
+
+## ECO-035. Frightened (drawn in code). First it jumps: short lines fly out round its head and a
+## "!" stands over it. Then three stars go round over its head, those at the back smaller and
+## dimmer, until the fright is over, when they go out. `o` is where the body is drawn from.
+func _draw_stun(o: Vector2) -> void:
+	var pop := clampf(_stun_age / STUN_POP_SECONDS, 0.0, 1.0)
+	var hop := Vector2(0, -STUN_HOP_PX * sin(PI * pop))
+	if pop < 1.0:
+		var head := o + hop + Vector2(0, STUN_HEAD_Y)
+		var fade := 1.0 - pop
+		for i in 7:
+			var a := PI + PI * (i + 0.5) / 7.0             # the upper half round its head
+			var way := Vector2(cos(a), sin(a))
+			var from := 15.0 + 12.0 * pop
+			var reach := 7.0 if i % 2 == 0 else 4.0
+			draw_line(head + way * from, head + way * (from + reach), Color(C_STUN_DARK, C_STUN_DARK.a * fade), 4.0)
+			draw_line(head + way * from, head + way * (from + reach), Color(C_STUN, fade), 2.0)
+	# the "!": it shoots up large and settles, and is gone as the stars come
+	var bang := clampf(_stun_age / (STUN_POP_SECONDS * 1.6), 0.0, 1.0)
+	if bang < 1.0:
+		var size := 1.0 + 0.6 * (1.0 - clampf(_stun_age / (STUN_POP_SECONDS * 0.5), 0.0, 1.0))
+		var see := clampf((1.0 - bang) * 4.0, 0.0, 1.0)
+		var at := o + hop + Vector2(0, STUN_RING_Y - 4.0)
+		draw_rect(Rect2(at + Vector2(-3.0, -9.0) * size, Vector2(6.0, 11.0) * size), Color(C_STUN_DARK, C_STUN_DARK.a * see))
+		draw_rect(Rect2(at + Vector2(-3.0, 4.0) * size, Vector2(6.0, 6.0) * size), Color(C_STUN_DARK, C_STUN_DARK.a * see))
+		draw_rect(Rect2(at + Vector2(-1.5, -7.5) * size, Vector2(3.0, 8.0) * size), Color(C_STUN, see))
+		draw_rect(Rect2(at + Vector2(-1.5, 5.5) * size, Vector2(3.0, 3.0) * size), Color(C_STUN, see))
+	# the stars
+	var grow := clampf((_stun_age - STUN_POP_SECONDS) / 0.2, 0.0, 1.0) * clampf(stunned / STUN_END_SECONDS, 0.0, 1.0)
+	if grow <= 0.0:
+		return
+	var mid := o + Vector2(0, STUN_RING_Y)
+	var turn := _stun_age * 5.5
+	for back in [true, false]:                             # the far side first, so the near ones lie over it
+		for i in 3:
+			var a := turn + TAU * i / 3.0
+			var near := sin(a)                               # 1: nearest to the eye, and lowest
+			if (near < 0.0) != back:
+				continue
+			var at := mid + Vector2(cos(a) * 16.0, near * 5.0)
+			var r := 5.0 * (0.8 + 0.2 * near) * grow
+			_draw_star(at, r + 1.6, _stun_age * 3.0 + i, C_STUN_DARK)
+			_draw_star(at, r, _stun_age * 3.0 + i, C_STUN.darkened(0.25 * (0.5 - 0.5 * near)))
+
+
+## A star of four points, `r` pixels from its middle to a point, turned by `turn`.
+func _draw_star(at: Vector2, r: float, turn: float, color: Color) -> void:
+	if r < 1.0:
+		return
+	var pts := PackedVector2Array()
+	for i in 8:
+		var a := turn + TAU * i / 8.0
+		pts.append(at + Vector2(cos(a), sin(a)) * (r if i % 2 == 0 else r * 0.42))
+	draw_colored_polygon(pts, color)
