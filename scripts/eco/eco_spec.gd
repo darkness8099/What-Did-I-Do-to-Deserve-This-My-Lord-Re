@@ -279,7 +279,8 @@ const HERO_FIGHT_MODE := 3
 #             in dens in the soil and are left out here (to be settled with DES-002). The
 #             hero sees along the tunnels, HERO_SIGHT_STEPS steps, inside the original's 15 x
 #             9 block around it; the original also shapes the block by where the hero faces
-#             and by its job - that table was not read and is NOT here. The AI's where the
+#             and by its job - since ECO-039 (below) the hero looks only at the cells of that
+#             shape, a cell or two round it, far less than the block. The AI's where the
 #             note does not say: the highest score first, then the nearest; a creature in
 #             reach is hit before the chase goes on.
 #   map       the heroes of one wave share one map of what has been seen. With nothing new
@@ -297,7 +298,7 @@ const HERO_BLOW_SECONDS := 0.5       ## placeholder for the blow's animation; a 
 const DAMAGE_PLUS_CODE := 1          ## attack - defence + 1, never under 1
 const HERO_CHASE_BASE := 100         ## what a creature that cannot get through the defence scores
 const HERO_SIGHT_STEPS := 5          ## along the tunnels
-const HERO_SIGHT_HALF := Vector2i(7, 4)   ## and inside 15 x 9 around the hero
+const HERO_SIGHT_HALF := Vector2i(7, 4)   ## and inside 15 x 9 around the hero (the overlord; a creature to go after only with ECO-039's shapes off)
 # ECO-030, the second step of DES-003 (the user on 2026-12-04: 「按这个做」): the overlord.
 # Read from the second game's code (the same notes, sections five and ten):
 #   - while nobody carries him a hero looks for him in its sight; the first to see him is
@@ -355,10 +356,69 @@ const HERO_IDLE_SECONDS := 3.0
 # Not here: the original's check before following (it steps back instead when the map holds
 # enough unexplored ground behind it; it needs the map's stored counts, which the trial
 # does not keep).
+#
+# ECO-038 (the user on 2026-12-15: 「好，先改这一处」, after a hero carrying the overlord went
+# out with him five cells short of the entrance): the overlord's branch of the same
+# thinking function, read again (the same note, section fifteen; not checked in the game).
+#   - a hero that is after a creature does not look for the overlord; one with the way of
+#     a chase still to walk back walks it first. It looks for him only from a cell of its
+#     trail, so the steps towards him carry the trail on from the entrance;
+#   - "out with him" is no more than "no smaller number of its trail beside it", in the
+#     original too: the rule above is what makes that the entrance.
+# Before, a hero that saw him during a chase dropped the chase where it stood and numbered
+# its trail on from there, which left a gap in the trail. Six other differences read at
+# the same time are NOT changed (TASKS.md, ECO-037: how far it sees him, the finder
+# knowing the way from anywhere, hitting on the way to him, how far and whom it chases,
+# other heroes running up to him, the blow on its own cell).
 const HERO_LOOK_FROM := 6
 const HERO_LOOK_PERCENT := 33
 const HERO_LOOK_SECONDS := 1.0
 const HERO_RESTART_GAP := 0.5
+# ECO-039 (the user on 2026-12-15: 「好，接着改」, after ECO-038 left a hero that always had
+# a creature in sight going after them until it fell, never back on its trail to look for
+# the overlord): where a hero looks for a creature to go after, from the second game's
+# sight function and its table of shapes (the same note, section fifteen; the table was
+# read again cell by cell for this; not checked in the game). For heroes on the
+# original's rules.
+#   - it looks only at the cells of one shape, picked by its job and the way it faces
+#     (HERO_SIGHT_SHAPES, offsets from its own cell; y grows downwards here), and of
+#     those only at the ones it can walk to within HERO_SIGHT_STEPS steps. Before: every
+#     such cell of the 15 x 9 block;
+#   - the way it faces is the way of its last step or its last blow, as in the original
+#     (there a hero comes in facing a random way; ours comes in facing down, as before);
+#   - a swordsman: the eight cells round it, whichever way it faces. A fighter: the cell
+#     ahead and two to each side. A wizard or a hunter (the original's archers too): the
+#     cell ahead and one to each side, and facing left or right also three cells on each
+#     of the rows above and below, two to four cells ahead. Facing up or down it has
+#     none of those: the table itself is like that.
+# The same look answers "is there anything to go after" for the skills that wait for calm
+# (heal, boost, torch, the traps), as the original's does.
+# NOT changed: among several it sees it takes the highest score, then the nearest (the
+# original scores only the first it scans); the overlord is seen inside the 15 x 9 block
+# (the original: 7 x 7); a creature in reach is hit before any of this. The original's
+# finder of the overlord looks with the 7 x 7 for creatures too: not here, a finder of
+# ours never gets to look for one.
+# HERO_SIGHT_BY_JOB off (key F5, --hero-sight=block) gives the 15 x 9 block again.
+const HERO_SIGHT_BY_JOB := true
+const HERO_SIGHT_GROUP := {"剣士": 0, "戦士": 1, "魔法使い": 2, "ハンター": 2}   ## the shapes of a job (the hero table's job number 0, 1, and 2 and up)
+const HERO_SIGHT_RING: Array[Vector2i] = [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(-1, 1), Vector2i(0, 1), Vector2i(1, 1)]
+const HERO_SIGHT_SHAPES: Array[Dictionary] = [
+	{   # a swordsman
+		Vector2i(0, -1): HERO_SIGHT_RING, Vector2i(-1, 0): HERO_SIGHT_RING, Vector2i(1, 0): HERO_SIGHT_RING, Vector2i(0, 1): HERO_SIGHT_RING,
+	},
+	{   # a fighter
+		Vector2i(0, -1): [Vector2i(0, -1), Vector2i(-2, 0), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(2, 0)],
+		Vector2i(-1, 0): [Vector2i(0, -2), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, 2)],
+		Vector2i(1, 0): [Vector2i(0, -2), Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, 2)],
+		Vector2i(0, 1): [Vector2i(-2, 0), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1)],
+	},
+	{   # a wizard, a hunter
+		Vector2i(0, -1): [Vector2i(0, -1), Vector2i(-1, 0), Vector2i(1, 0)],
+		Vector2i(-1, 0): [Vector2i(-4, -1), Vector2i(-3, -1), Vector2i(-2, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(-4, 1), Vector2i(-3, 1), Vector2i(-2, 1), Vector2i(0, 1)],
+		Vector2i(1, 0): [Vector2i(0, -1), Vector2i(2, -1), Vector2i(3, -1), Vector2i(4, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(2, 1), Vector2i(3, 1), Vector2i(4, 1)],
+		Vector2i(0, 1): [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, 1)],
+	},
+]
 
 # ECO-032 (the user on 2026-12-06: step three of DES-003; skills that need something the
 # trial does not have are left out for now): fighting spirit, MP, nine skills and the
@@ -716,8 +776,9 @@ const BURROWER_ALERT_HOLD := 1.5         ## seconds with no hero in sight before
 # heroes' walk-in and talk left out. Here (the AI's fitting, the scene has no such phases): from
 # the start of the run or from the last settlement to the moment the wave's last hero is out,
 # in simulated seconds rounded down; n is the number of the wave in this run.
-# NOT taken over: the rank of a wave, the dungeon's score, the last wave skipping the upgrade
-# screen, undoing an upgrade for its price on that screen.
+# NOT taken over in free play: the rank of a wave, the dungeon's score, the last wave skipping the
+# upgrade screen (all three are there while a dungeon is being played, ECO-037 below, and then n
+# and the seconds are the original's too), undoing an upgrade for its price on that screen.
 # The order is the second original game's (ECO-027, 2026-11-28: read from its code, recorded
 # in play, and the user remembers it so; the user then said to change to it): when a wave is
 # over the upgrade screen comes first and upgrades are paid out of what is left; then the
@@ -800,6 +861,59 @@ const LEVELS := {
 ## Digging power to go from level n to n + 1 (index n - 1).
 const UPGRADE_COST := {"moss": [100, 300], "ant": [250, 450], "t3": [400, 450]}
 
+# --- one dungeon played wave after wave (ECO-037, a trial). Off until a dungeon is started with
+# F1 .. F3 in the scene or --dungeon=<1..3>; while none is running the scene is what it was.
+# What the second original game does in one dungeon, read from its code on 2026-12-15 (the notes
+# are outside the repository; PROJECT_STATE.md says where):
+#   - a wave opens with its digging phase; the heroes come when `seconds` have passed (column f29
+#     of the stage table), and DUNGEON_NOTICE_SECONDS before that there is a sound and an effect;
+#   - knocking: with the pickaxe moved out above the entrance, the dig button asks whether to call
+#     the heroes now. Yes is the same as time up; no goes back to digging, and the question cannot
+#     be asked again for 30 frames. It costs no digging power: the gain is a shorter wave, so a
+#     bigger time bonus;
+#   - when the heroes stand at the entrance the overlord is put down: the player lifts him, sets
+#     him on any open cell (the code checks nothing else), confirms, and the fight begins. He
+#     stands in the map all through the digging phase: two cells under the entrance cell when the
+#     dungeon opens, afterwards wherever the last wave left him;
+#   - a wave won: the upgrade screen (not after the dungeon's last wave), then the settlement
+#     (ECO-027, ECO-028), whose n is the number of the wave IN THE DUNGEON and whose seconds are
+#     the wave's digging phase and its fight;
+#   - the rank of a wave: with L = `low` and H = `high` of that wave and d = (H - L) /
+#     DUNGEON_RANK_STEPS in whole numbers, one step for each of L, L + d, L + 2d, L + 3d that the
+#     settlement's sum is OVER: 0 .. 4, shown D C B A S;
+#   - after the last wave the dungeon's result: SCORE = the army then + the digging power then x
+#     DUNGEON_SCORE_RATE; RANK = the waves' ranks added up / the number of waves, in whole numbers;
+#   - the overlord carried out: that wave settles with every part 0 and counts as one more wave of
+#     rank 0, the digging power stays what it was, and the result follows.
+# Sizes, opening sums, seconds and thresholds are those of the original's first three dungeons
+# (its stage table; sizes count our rock border, as GEN_COLS x GEN_ROWS does); `waves` are indexes
+# into HERO_WAVES. The thresholds are the original's as they stand: our creatures, army values and
+# prices are not the original's, so a letter here compares only with other runs of this trial.
+# The AI's fittings, which are the scene's and not the original's: the knock is a left click on
+# the entrance cell, then Enter to call or Backspace not to; the overlord may not stand on the
+# entrance cell and must be reachable from it (ECO-030's two rules); the game stands still while
+# he is being put down (whether the original's creatures move then was not read); time on pause
+# does not count (not read either) and fast-forward counts as game seconds - and so, in a
+# dungeon, nothing is dug and the entrance is not knocked on while the game is paused (free play
+# lets the player dig on pause, as before); the map's nutrient is our own generator's (MAP-001)
+# at the dungeon's size, not the original's scatter (f9 - f12).
+# NOT built, each waiting for a system the trial lacks: the opening magic pool and its mushrooms
+# (magic-type creatures), the other starting species of dungeons 2 and 3 (those species), talk
+# and story scenes, going back to before the heroes were called, saving, best records, the world
+# map, big parties coming in group after group. Not built unless asked for: undoing an upgrade
+# for its price on the upgrade screen.
+const DUNGEONS: Array[Dictionary] = [
+	{"name": "第 1 关", "cols": 60, "rows": 32, "start": 290, "waves": [0, 1, 2], "seconds": [70, 40, 100], "low": [0, 0, 0], "high": [520, 700, 750]},
+	{"name": "第 2 关", "cols": 60, "rows": 40, "start": 320, "waves": [3, 4, 5], "seconds": [45, 80, 100], "low": [0, 0, 0], "high": [560, 750, 1000]},
+	{"name": "第 3 关", "cols": 60, "rows": 44, "start": 520, "waves": [6, 7, 8, 9, 10], "seconds": [110, 120, 90, 120, 100], "low": [0, 0, 0, 0, 0], "high": [800, 400, 750, 800, 850]},
+]
+const DUNGEON_NOTICE_SECONDS := 15.0 ## the heroes are this near: a notice (450 frames in the original)
+const DUNGEON_KNOCK_LOCK := 1.0      ## seconds after "do not call" before the knock can be tried again (30 frames)
+const DUNGEON_LORD_BELOW := 2        ## the overlord opens a dungeon this many cells under the entrance cell
+const DUNGEON_RANK_STEPS := 3        ## d = (high - low) / 3
+const DUNGEON_RANK_NAMES: Array[String] = ["D", "C", "B", "A", "S"]
+const DUNGEON_SCORE_RATE := 10       ## SCORE = army + digging power x 10
+
 const STAGE_TICK := 1.0              ## bud and flower act once per second
 
 ## Neighbour order for absorbing (old code: up, down, left, right).
@@ -812,6 +926,12 @@ const GEN_SEED := 20261119         ## default map; N in the scene rolls a new on
 const GEN_ENTRANCE_COL := 20       ## entrance shaft comes down from the top border here
 const GEN_ENTRANCE_DEPTH := 3      ## open cells below the top border
 const GEN_DEMO_DIG_EVERY := 0.8    ## seconds between demo digs on the generated map
+## ECO-037: the sizes `Tab` goes through in the scene; --map-size=<cols>x<rows> opens any size
+## directly. A size counts the rock border, as GEN_COLS x GEN_ROWS does, and the entrance shaft
+## comes down the middle column (cols / 2: column 20 of 40, as before). 60 x 32, 60 x 40 and
+## 60 x 44 are the second original game's first three dungeons; the last is the "medium dungeon"
+## the user set as the premise on 2026-11-26.
+const MAP_SIZES: Array[Vector2i] = [Vector2i(GEN_COLS, GEN_ROWS), Vector2i(60, 32), Vector2i(60, 40), Vector2i(60, 44)]
 
 # --- small fixed test map (the ECO-001 / ECO-002 map), still used by the self-test.
 ## '#' rock, '.' soil, 'o' open.

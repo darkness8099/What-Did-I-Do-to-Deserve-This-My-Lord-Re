@@ -669,6 +669,16 @@ static func hero_chase_score(atk: int, def: int) -> int:
 	return maxi(atk - def, 0) + Eco.HERO_CHASE_BASE
 
 
+## ECO-039. The cells a hero of `job` looks at for a creature to go after while it faces
+## `faces` (the way of its last step or blow), as offsets from its own cell: the shape the
+## second game's sight function takes for that job and that way (Eco.HERO_SIGHT_SHAPES).
+## Anything that is not one of the four ways counts as down, as in the original. A job the
+## table does not name looks as a swordsman does (none of Eco.HERO_KINDS is one).
+static func hero_sight(job: String, faces: Vector2i) -> Array:
+	var shapes: Dictionary = Eco.HERO_SIGHT_SHAPES[int(Eco.HERO_SIGHT_GROUP.get(job, 0))]
+	return shapes.get(faces, shapes[Vector2i(0, 1)])
+
+
 ## ECO-029. Where a hero on `at` can walk to within `steps` steps along open cells:
 ## {"dist": cell -> steps (`at` itself is 0), "first": cell -> the direction of the first step
 ## of a shortest way there}. Directions are tried in `order`.
@@ -903,6 +913,47 @@ static func dig_kept(left: int) -> int:
 ## they cost is not multiplied (the second original game's order; ECO-027).
 static func next_dig_power(left: int, army_part: int, time_part: int) -> int:
 	return dig_kept(left) + army_part + time_part
+
+
+## ECO-037. The rank of a wave whose settlement came to `total`, 0 .. 4 (shown D C B A S), as the
+## second original game's code has it: with d = (high - low) / 3 in whole numbers, one step for
+## each of low, low + d, low + 2d, low + 3d that `total` is OVER.
+static func wave_rank(total: int, low: int, high: int) -> int:
+	@warning_ignore("integer_division")
+	var d := (high - low) / Eco.DUNGEON_RANK_STEPS
+	var rank := 0
+	for i in Eco.DUNGEON_RANK_STEPS + 1:
+		if total > low + d * i:
+			rank += 1
+	return rank
+
+
+## The amounts a wave's settlement has to be over, lowest first (for the screen).
+static func wave_rank_marks(low: int, high: int) -> Array[int]:
+	@warning_ignore("integer_division")
+	var d := (high - low) / Eco.DUNGEON_RANK_STEPS
+	var marks: Array[int] = []
+	for i in Eco.DUNGEON_RANK_STEPS + 1:
+		marks.append(low + d * i)
+	return marks
+
+
+## ECO-037. The rank of a dungeon: its waves' ranks added up, divided by how many waves were
+## settled - a wave lost to the heroes is one of them, with rank 0 - in whole numbers.
+static func dungeon_rank(ranks: Array[int]) -> int:
+	if ranks.is_empty():
+		return 0
+	var sum := 0
+	for r in ranks:
+		sum += r
+	@warning_ignore("integer_division")
+	var rank := sum / ranks.size()
+	return rank
+
+
+## ECO-037. A dungeon's score: the army at the end, plus what is left of the digging power x 10.
+static func dungeon_score(army: int, power: int) -> int:
+	return army + maxi(power, 0) * Eco.DUNGEON_SCORE_RATE
 
 
 # ------------------------------------------------------------------ fighting spirit and skills (ECO-032)

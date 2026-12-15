@@ -7,6 +7,8 @@ extends RefCounted
 ##   - a few level-2 seed points (11) inside dense parts of clusters; no level 3;
 ##   - the final value is the highest of the three, capped at MAX_INITIAL.
 ## The same seed always gives the same map.
+## ECO-037: the map may be of any size; the entrance shaft comes down in column `entrance_col`
+## (Eco.GEN_ENTRANCE_COL when it is not given, which is the 40 x 24 map as it always was).
 
 const Eco := preload("res://scripts/eco/eco_spec.gd")
 
@@ -39,14 +41,14 @@ static func scaled_counts(area: int) -> Dictionary:
 	return {"clusters": maxi(1, roundi(REFERENCE_CLUSTERS * k)), "lv2": maxi(0, roundi(REFERENCE_LV2_SEEDS * k))}
 
 
-static func layout(cols: int, rows: int) -> Array[String]:
+static func layout(cols: int, rows: int, entrance_col := Eco.GEN_ENTRANCE_COL) -> Array[String]:
 	var lines: Array[String] = []
 	for y in rows:
 		var line := ""
 		for x in cols:
 			if x == 0 or y == 0 or x == cols - 1 or y == rows - 1:
 				line += "#"
-			elif x == Eco.GEN_ENTRANCE_COL and y <= Eco.GEN_ENTRANCE_DEPTH:
+			elif x == entrance_col and y <= Eco.GEN_ENTRANCE_DEPTH:
 				line += "o"
 			else:
 				line += "."
@@ -56,8 +58,8 @@ static func layout(cols: int, rows: int) -> Array[String]:
 
 ## Returns {"layout": Array[String], "nutrient": Array[String]-like PackedInt32Array (row-major),
 ##          "clusters": Array[Dictionary], "lv2": Array[Vector2i]}.
-static func generate(cols: int, rows: int, seed: int) -> Dictionary:
-	var lines := layout(cols, rows)
+static func generate(cols: int, rows: int, seed: int, entrance_col := Eco.GEN_ENTRANCE_COL) -> Dictionary:
+	var lines := layout(cols, rows, entrance_col)
 	var soil := func(x: int, y: int) -> bool: return lines[y][x] == "."
 	var inner_w := cols - 2
 	var inner_h := rows - 2
@@ -148,9 +150,9 @@ static func _cluster_value(x: int, y: int, clusters: Array[Dictionary], seed: in
 ## open a long top tunnel, three shafts down from it, a bottom tunnel joining them (so the
 ## network has loops and mosses spread out), then a branch towards every cluster centre.
 ## Cells are in dig order; each touches an earlier one, so all can be dug in turn.
-static func demo_plan(cols: int, rows: int, clusters: Array[Dictionary]) -> Array[Vector2i]:
+static func demo_plan(cols: int, rows: int, clusters: Array[Dictionary], entrance_col := Eco.GEN_ENTRANCE_COL) -> Array[Vector2i]:
 	var plan: Array[Vector2i] = []
-	var ex := Eco.GEN_ENTRANCE_COL
+	var ex := entrance_col
 	var top := Eco.GEN_ENTRANCE_DEPTH + 4
 	var bottom := rows - 7
 	var x_lo := 4

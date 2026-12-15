@@ -98,6 +98,7 @@ func run(main: Node) -> int:
 	main.hero_orig = Eco.HERO_AS_ORIGINAL
 	main.fight_mode = Eco.HERO_FIGHT_MODE
 	_scene_hero_code(main)
+	_scene_hero_sight(main)
 	_scene_overlord(main)
 	_scene_traps(main)
 	_hero_walk_code()
@@ -2329,6 +2330,36 @@ func _hero_code_rules() -> void:
 	_check(Rules.hero_follow(Vector2i(4, 2), g, Eco.HERO_ORDER, [other]) == Vector2i(5, 2) and Rules.hero_follow(Vector2i(6, 2), g, Eco.HERO_ORDER, [other]) == null
 		and Rules.hero_follow(Vector2i(4, 3), g, Eco.HERO_ORDER, [other]) == Vector2i(4, 2) and Rules.hero_follow(Vector2i(4, 2), g, Eco.HERO_ORDER, []) == null,
 		"following, a hero steps along another's trail towards where that one got to latest, joins the trail from beside it, and stops at its end")
+	# ECO-039: where a hero looks for a creature to go after, by its job and the way it faces
+	var ring: Array = Rules.hero_sight("剣士", Vector2i(0, -1))
+	_check(ring.size() == 8 and not ring.has(Vector2i.ZERO) and ring.has(Vector2i(1, 1)) and ring.has(Vector2i(-1, -1)) and ring.has(Vector2i(0, 1)) and not ring.has(Vector2i(2, 0))
+		and Rules.hero_sight("剣士", Vector2i(-1, 0)) == ring and Rules.hero_sight("剣士", Vector2i(1, 0)) == ring and Rules.hero_sight("剣士", Vector2i(0, 1)) == ring,
+		"a swordsman looks at the eight cells round it for a creature to go after, whichever way it faces")
+	var fu: Array = Rules.hero_sight("戦士", Vector2i(0, -1))
+	var fl: Array = Rules.hero_sight("戦士", Vector2i(-1, 0))
+	_check(fu.size() == 5 and fu.has(Vector2i(0, -1)) and fu.has(Vector2i(-2, 0)) and fu.has(Vector2i(-1, 0)) and fu.has(Vector2i(1, 0)) and fu.has(Vector2i(2, 0))
+		and fl.size() == 5 and fl.has(Vector2i(-1, 0)) and fl.has(Vector2i(0, -2)) and fl.has(Vector2i(0, -1)) and fl.has(Vector2i(0, 1)) and fl.has(Vector2i(0, 2)),
+		"a fighter looks at the cell ahead and two to each side")
+	var wu: Array = Rules.hero_sight("魔法使い", Vector2i(0, -1))
+	var wl: Array = Rules.hero_sight("魔法使い", Vector2i(-1, 0))
+	_check(wu.size() == 3 and wu.has(Vector2i(0, -1)) and wu.has(Vector2i(-1, 0)) and wu.has(Vector2i(1, 0))
+		and wl.size() == 9 and wl.has(Vector2i(-1, 0)) and wl.has(Vector2i(0, -1)) and wl.has(Vector2i(0, 1))
+		and wl.has(Vector2i(-2, -1)) and wl.has(Vector2i(-3, -1)) and wl.has(Vector2i(-4, -1)) and wl.has(Vector2i(-2, 1)) and wl.has(Vector2i(-3, 1)) and wl.has(Vector2i(-4, 1))
+		and Rules.hero_sight("ハンター", Vector2i(-1, 0)) == wl and Rules.hero_sight("ハンター", Vector2i(0, -1)) == wu,
+		"a wizard or a hunter looks at the cell ahead and one to each side; facing left or right also at three cells on each of the rows above and below, two to four cells ahead")
+	var mirrored := true
+	for job: String in ["戦士", "魔法使い"]:
+		var to_left: Array = Rules.hero_sight(job, Vector2i(-1, 0))
+		var to_right: Array = Rules.hero_sight(job, Vector2i(1, 0))
+		var to_up: Array = Rules.hero_sight(job, Vector2i(0, -1))
+		var to_down: Array = Rules.hero_sight(job, Vector2i(0, 1))
+		mirrored = mirrored and to_left.size() == to_right.size() and to_up.size() == to_down.size() and not to_left.has(Vector2i.ZERO) and not to_up.has(Vector2i.ZERO)
+		for c: Vector2i in to_left:
+			mirrored = mirrored and to_right.has(Vector2i(-c.x, c.y))
+		for c: Vector2i in to_up:
+			mirrored = mirrored and to_down.has(Vector2i(c.x, -c.y))
+	_check(mirrored and Rules.hero_sight("戦士", Vector2i.ZERO) == Rules.hero_sight("戦士", Vector2i(0, 1)),
+		"facing right it looks as facing left, mirrored, and facing down as facing up; none of the shapes holds its own cell; a hero that faces no way looks as one facing down")
 
 
 ## ECO-029 in the scene: a hero sent with the default settings.
@@ -2526,6 +2557,97 @@ func _hero_walk_code() -> void:
 	_check(chased and h.cell == start and h.return_steps == h.chase_steps and h.back_steps == 0 and h.mode != Hero.Mode.CHASE,
 		"a chase leaves the trail as it was; when it is over the hero walks back the way it chased to where it left off and searches on from there (%d steps out, %d back)" % [h.chase_steps, h.return_steps])
 	h.free()
+
+	# ECO-038. A chase off the trail with the overlord beyond it: it does not go for him while
+	# it is after the creature; it walks the chase back first, goes to him from its trail, and
+	# carrying him it is out where it came in
+	h = Node2D.new()
+	h.set_script(Hero)
+	h.as_original = true
+	h.setup(g, 3, Vector2i(1, 2), 0)
+	var prey_cell := Vector2i(7, 2)
+	var king := Vector2i(8, 2)
+	var bait := [false]
+	var king_on := [false]
+	var asked_early := [false]
+	var grab := [Vector2i(-1, -1), -1]
+	var out_at := [Vector2i(-1, -1)]
+	var is_out := [false]
+	h.chase_at = func(x: Node2D) -> Variant:
+		if not bait[0]:
+			return null
+		if x.cell == prey_cell:
+			bait[0] = false                   # the creature is gone: the chase is over
+			return null
+		var reach: Dictionary = Rules.hero_reach(x.cell, g, 99, Eco.HERO_ORDER)
+		return x.cell + reach.first[prey_cell]
+	h.overlord_at = func(x: Node2D) -> Variant:
+		if not king_on[0]:
+			return null
+		if x.mode == Hero.Mode.CHASE or x._chase_path.size() > 1:
+			asked_early[0] = true
+		if absi(king.x - x.cell.x) + absi(king.y - x.cell.y) <= 1:
+			return x.cell
+		var reach: Dictionary = Rules.hero_reach(x.cell, g, 99, Eco.HERO_ORDER)
+		return x.cell + reach.first[king]
+	var on_grab := func(x: Node2D) -> void:
+		grab[0] = x.cell
+		grab[1] = int(x.crumb.get(x.cell, -1))
+	var on_took := func(x: Node2D) -> void:
+		out_at[0] = x.cell
+		is_out[0] = true
+	h.grabbed.connect(on_grab)
+	h.took.connect(on_took)
+	t = 0.0
+	while not is_out[0] and t < 60.0:
+		h.advance(1.0 / 60.0)
+		t += 1.0 / 60.0
+		if h.cell == Vector2i(3, 2) and h.chase_steps == 0:
+			bait[0] = true                    # it goes after the creature from the next cell, (4, 2)
+		if h.mode == Hero.Mode.CHASE:
+			king_on[0] = true                 # he is its to take from the first step of the chase on
+	_check(not asked_early[0] and h.chase_steps == 3 and h.return_steps == 3 and grab[0] == Vector2i(7, 2) and grab[1] == 6
+		and is_out[0] and out_at[0] == Vector2i(1, 2) and h.back_steps == 6,
+		"a hero after a creature does not go for the overlord: it walks the chase back, goes to him from its trail, and carrying him it is out where it came in (%d steps out, %d back, taken up %d steps into its trail, out at %s)" % [h.chase_steps, h.return_steps, grab[1], out_at[0]])
+	h.free()
+
+
+## ECO-039 in the scene: whom a hero goes after, by its job and the way it faces. Nothing is
+## run: the heroes are put where they are wanted and asked.
+func _scene_hero_sight(main: Node) -> void:
+	main.load_map("small")
+	main._spawn(Vector2i(8, 4), 2)                     # one moss, two cells to the right of the crossroads
+	main.initial_total += 2
+	var moss: Node2D = main.mosses[0]
+	var fighter: Node2D = main.send_hero(1)
+	var sword: Node2D = main.send_hero(0)
+	var wizard: Node2D = main.send_hero(3)
+	for x: Node2D in [fighter, sword, wizard]:
+		x.def = 0                                      # the moss gets through: it is worth going after for each of them
+	fighter.cell = Vector2i(6, 4)
+	fighter.dir = Vector2i(0, -1)
+	var beside: bool = main._hero_chase(fighter) == Vector2i(7, 4)
+	fighter.dir = Vector2i(1, 0)
+	var not_ahead: bool = main._hero_chase(fighter) == null
+	sword.cell = Vector2i(6, 4)
+	var too_far: bool = main._hero_chase(sword) == null
+	moss.cell = Vector2i(7, 4)
+	sword.cell = Vector2i(6, 3)
+	fighter.cell = Vector2i(6, 3)
+	fighter.dir = Vector2i(0, 1)
+	var corner: bool = main._hero_chase(sword) == Vector2i(6, 4) and main._hero_chase(fighter) == null
+	moss.cell = Vector2i(3, 4)
+	wizard.cell = Vector2i(6, 3)
+	wizard.dir = Vector2i(-1, 0)
+	var slant: bool = main._hero_chase(wizard) == Vector2i(6, 4)
+	wizard.dir = Vector2i(1, 0)
+	var behind: bool = main._hero_chase(wizard) == null and main._calm(wizard)
+	main.hero_sight_job = false
+	var block: bool = main._hero_chase(wizard) == Vector2i(6, 4) and not main._calm(wizard) and main._hero_chase(fighter) == Vector2i(6, 4)
+	main.hero_sight_job = Eco.HERO_SIGHT_BY_JOB
+	_check(Eco.HERO_SIGHT_BY_JOB and beside and not_ahead and too_far and corner and slant and behind and block,
+		"a hero goes after a creature only on the cells of its job's shape for the way it faces: a fighter two cells to its side but not two cells ahead, a swordsman round a corner, a wizard on the next row three cells ahead but not behind it; switched off, anywhere in the 15 x 9 block as before (%s)" % [[beside, not_ahead, too_far, corner, slant, behind, block]])
+	main.load_map("small")
 
 
 ## ECO-030: the overlord in the scene, with the default settings.

@@ -34,6 +34,9 @@ extends Node2D
 ## thinking function line by line (`_plan_code`, `mode`); see eco_spec.gd. A hero on the old
 ## rules keeps `_plan` as it was.
 ##
+## ECO-038: on the original's rules it looks for the overlord only from a cell of its trail:
+## not while it is after a creature, and not before it has walked the way of a chase back.
+##
 ## ECO-032 (`skills_on`, the scene sets it; only with `as_original`): fighting spirit, MP and
 ## skills, see eco_spec.gd. The hero keeps the numbers - spirit, MP, cooldowns, the layers of
 ## the attack boost, the bomb's fuse, the disguise - and counts them down a turn at a time;
@@ -142,7 +145,7 @@ var hit_seconds := Eco.HERO_HIT_SECONDS
 
 # --- logic state
 var cell := Vector2i.ZERO
-var dir := Vector2i.DOWN
+var dir := Vector2i.DOWN            ## the way it faces: the way of its last step or blow (ECO-039: where it looks for a creature to go after turns with it)
 var hp := 1
 var hp_max := 1
 var atk := 0
@@ -483,8 +486,9 @@ func _plan_carrying() -> void:
 # ------------------------------------------------------------------ the original's walking (ECO-031)
 
 ## What it does next on the original's rules, in the order of the second game's thinking
-## function: (hit what is in reach - the trial's own place for it), the overlord, idling,
-## going after a creature, back along the chase, searching, following, stepping back.
+## function: (hit what is in reach - the trial's own place for it), the overlord (not during
+## a chase, nor with the way of one still to walk back), idling, going after a creature, back
+## along the chase, searching, following, stepping back.
 func _plan_code() -> void:
 	if crumb.is_empty():
 		crumb[cell] = 0                   # where it came in
@@ -507,13 +511,16 @@ func _plan_code() -> void:
 			return
 	if _hits():
 		return
-	# the overlord, when he is this hero's to take (not while it stands at the entrance)
-	if mode != Mode.ENTRANCE and overlord_at.is_valid():
+	# The overlord, when he is this hero's to take. Not while it stands at the entrance. Not
+	# while it is after a creature, nor with the way of a chase still to walk back (ECO-038,
+	# as the original: its state 3 is left out of this branch, and what is left of a chase
+	# comes first). So every step towards him starts from a cell of its trail, and carrying
+	# him back along the trail ends where it came in. (Before, it dropped the chase where it
+	# stood and numbered its trail on from there: the trail had a gap, and at the gap it was
+	# "out with him".)
+	if mode != Mode.ENTRANCE and mode != Mode.CHASE and _chase_path.size() <= 1 and overlord_at.is_valid():
 		var lord: Variant = overlord_at.call(self)
 		if lord != null:
-			_chase_path.clear()
-			if mode == Mode.CHASE:
-				mode = _mode_before
 			if lord == cell:
 				carrying = true
 				disguise = 0
