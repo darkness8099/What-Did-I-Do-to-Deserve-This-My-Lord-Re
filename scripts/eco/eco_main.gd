@@ -36,6 +36,22 @@ extends Node2D
 ## have come, the fight, the upgrade screen, the settlement with the wave's rank, and after the
 ## last wave the dungeon's score and rank. F1 .. F3, --dungeon. Generated maps of other sizes
 ## (the "medium dungeon" among them): Tab, --map-size.
+## ECO-040 (a trial for DES-006, on by default): the player's hand on a PC. A press on soil that
+## touches no tunnel digs the shortest way to it from the nearest tunnel; with the button held
+## the soil the mouse passes over is dug; the blocks a press would dig are shown before it, and
+## a few lines beside the mouse say what is under it. What a dug block does is not changed.
+## F6, --hand=old give the hand of before (one block a click, beside a tunnel only).
+## ECO-041 (a trial for DES-006): the long dungeon - one dungeon that is one whole dungeon, with
+## time running on in it. The eleven waves of the three short dungeons come as eleven parties on
+## one map, and nothing stops for them: no screen for the overlord (B moves him while no hero is
+## in), none for the upgrades (U opens a panel over the running game, and Q E C buy there), none
+## for a party's settlement; two lines at the top left say who comes next and when. F7,
+## --dungeon=4; F8 whether the player's hand works while the game is paused in it.
+## ECO-042 (a trial for DES-006, on by default): the knock on a PC. The right button acts on what
+## is in a tunnel - it knocks the one creature the pointer is on (ringed beforehand; a part of its
+## full HP, no digging power; held, it knocks on while the pointer stays on that creature), pulls
+## a trap out, knocks on the entrance - and the left button is for soil alone; the view is dragged
+## with the middle button. F9, --knock=old give the mouse of before.
 ## See eco_spec.gd for the rules and numbers.
 ##
 ## Nutrient ledger, checked by the self-test every frame:
@@ -50,7 +66,12 @@ extends Node2D
 ## loads the fixed 17 x 9 test map the earlier tasks used. ECO-037: Tab or --map-size give the
 ## generated map in another size (Eco.MAP_SIZES).
 ##
-## Mouse: left click a soil block next to a tunnel to dig it; right drag pans; wheel zooms.
+## Mouse: left press on soil digs the way to it from the nearest tunnel, and digs on along the
+##        mouse while held (ECO-040; with F6 off: left click a soil block next to a tunnel to
+##        dig it); right press on what is in a tunnel knocks the creature the pointer is on,
+##        pulls a trap out or knocks on the entrance (ECO-042; with F9 off these are as before:
+##        a left click pulls a trap out or knocks on the entrance, and right drag pans);
+##        middle drag pans; wheel zooms.
 ## Keys:  WASD / arrows pan, Space demo digs, R reset, N new generated map, F fast-forward,
 ##        P pause, G numbers and cells, Z view size (64 / 48 / 83 px per cell / whole map),
 ##        J whether dens are shared (the third trial, ECO-018) or every creature keeps its own,
@@ -77,12 +98,22 @@ extends Node2D
 ##        X the tier-three creature watching for heroes with its head out (ECO-036, a trial) or not,
 ##        F5 where a hero looks for a creature to go after (ECO-039): the cells of its job's shape
 ##        for the way it faces, a cell or two round it, or the whole 15 x 9 block as before,
+##        F6 the player's hand (ECO-040): the new one, or one block a click as before,
+##        F7 the long dungeon (ECO-041). In it: B takes the overlord to the open cell under the
+##        mouse (while no hero is in), U opens and shuts the panel of the account and the upgrades
+##        (the game goes on; with it open Q, E, C buy), a left click on the entrance cell calls
+##        the next party as in the short dungeons. F8 whether digging and the rest work while the
+##        long dungeon is paused,
+##        F9 the mouse (ECO-042): the right button knocks, or the mouse of before. (Where the
+##        lines above say a left click on the entrance cell or on a trap, that is the mouse of
+##        before; with the new one it is a right press.)
 ##        Esc quit. For trying things out (they bring nutrient in from nowhere and raise the
 ##        ledger's starting total by as much): T puts a tier-three creature holding 30 on the
 ##        tunnel cell under the mouse, Y an ant unit holding 12.
 ## CLI (after `--`): --map=small|gen, --map-seed=<n>, --cam=<x>,<y> (cells), --view=<0..3>,
 ##        --map-size=<cols>x<rows> (ECO-037: the generated map in that size, e.g. 60x44),
-##        --dungeon=<1|2|3> (ECO-037: start in that dungeon. A run that is not played by hand
+##        --dungeon=<1|2|3|4> (ECO-037: start in that dungeon; 4 is the long one of ECO-041,
+##        and --long-panel has its panel open from the start, for stills. A run that is not played by hand
 ##        does not stop at its screens: the overlord stays where he stands, or goes where
 ##        --overlord says once the heroes have come, and the run ends with the dungeon's result.
 ##        With --shots each screen stays up a few frames, is saved as screen_NN.png, and is
@@ -95,6 +126,13 @@ extends Node2D
 ##        --hero-traps=<0|1> (ECO-033: the hunters' own traps, see Eco.HERO_TRAPS_ON),
 ##        --hero-sight=<job|block> (ECO-039: where a hero looks for a creature to go after, see
 ##        Eco.HERO_SIGHT_BY_JOB; block: the 15 x 9 block as before),
+##        --hand=<new|old> (ECO-040: the player's hand, see Eco.HAND_NEW),
+##        --hover=<x>,<y>[:<x>,<y>...] (ECO-040, for stills: that cell is taken as the one under
+##        the mouse; several, with --shots: one for each still in turn. ECO-042: the pointer is
+##        then taken as on the first creature of that cell that can be knocked, if there is one),
+##        --knock=<new|old> (ECO-042: the mouse, see Eco.KNOCK_NEW),
+##        --knocks=<s>:<x>:<y>,... (ECO-042, for staging: at s seconds the first creature on that
+##        cell that can be knocked takes one knock),
 ##        --hero-pool=<0|1> (ECO-034: the heroes' skills by job and tier, see Eco.HERO_POOL_ON;
 ##        0: each hero's own row of the second game's table),
 ##        --hero-colors=<0|1> (ART-010: every hero in its own main colour with the mark of its tier,
@@ -190,6 +228,15 @@ const FAST := 4.0
 const LANE := 0.12                 ## cells; sideways visual shift when two mosses overlap
 const BROOD_SPREAD_MAX := 0.44     ## cells; how far a newborn may sit from its cell centre
 const C_SOIL_CHIP := Color("7a5a40")
+const C_HAND := Color(1.0, 0.9, 0.55)          ## ECO-040: the blocks a press would dig
+const C_HAND_SHORT := Color(1.0, 0.45, 0.4)    ## ... those the digging power in hand does not reach, and a den the way would open
+const HAND_BORN_COLORS := {"moss": Color("8fd16a"), "ant": Color("f2a65a"), "t3": Color("b79cf0")}   ## ... the dot on a block that would bear something, by tribe
+const C_KNOCK := Color(1.0, 0.74, 0.36)        ## ECO-042: the ring round the creature a right press would knock
+const C_KNOCK_LAST := Color(1.0, 0.36, 0.3)    ## ... when that knock would kill it
+const C_KNOCK_SAFE := Color(0.7, 0.95, 1.0)    ## ... and round a trap or the entrance, where the press harms nothing
+const MOSS_SHAFT_Y := 0.30                     ## cells below the cell centre: the underside of a crawling moss in a shaft (as moss_sprite.gd has it)
+## ECO-042: a body as it is drawn, for the pointer: half its width, half its height, and its middle above the ground it stands on (pixels; measured on the sheets, a little over). An ant's are in ant_unit.gd.
+const KNOCK_BODY := {"moss": Vector3(24, 18, 16), "bud": Vector3(22, 19, 17), "flower": Vector3(22, 23, 21), "t3": Vector3(32, 24, 22.5), "young": Vector3(23, 18, 16.5), "trap": Vector3(22, 12, 9)}
 
 var grid: RefCounted
 var rng := RandomNumberGenerator.new()
@@ -218,6 +265,8 @@ var barrels: Array = []             ## ECO-032: barrels set down: {cell, owner, 
 var skill_counts := {}              ## ECO-032: skill name -> times used in this run
 var hero_traps := Eco.HERO_TRAPS_ON ## ECO-033: the hunters set their own traps (--hero-traps=0|1)
 var hero_sight_job := Eco.HERO_SIGHT_BY_JOB ## ECO-039: a hero on the original's rules looks for a creature to go after only on the cells of its job's shape for the way it faces (F5, --hero-sight=job|block); at once, for every hero
+var hand_new := Eco.HAND_NEW        ## ECO-040: the player's hand on a PC - a press on far soil digs the way to it, a held button digs along the mouse, a few lines beside the mouse say what is under it (`F6`, --hand=new|old); off: one block a click, beside a tunnel only
+var knock_new := Eco.KNOCK_NEW      ## ECO-042: the mouse on a PC - the right button knocks the creature the pointer is on, pulls a trap out, knocks on the entrance; the left one is for soil alone; the middle one drags the view (`F9`, --knock=new|old). Off: the mouse of before
 var hero_colors := Eco.HERO_COLORS_ON   ## ART-010: every hero in its own main colour, with the mark of its tier (--hero-colors=0|1); for heroes that come in after
 var alert := Eco.BURROWER_ALERT_ON    ## ECO-036: the tier-three creature watches for heroes with its head out (`X`, --t3-alert=0|1)
 var hunter := Eco.BURROWER_HUNTER_ON  ## ECO-035: the tier-three creature as a hunter of the soil, and the soil flying where it breaks through (`V`, --t3-hunter=0|1)
@@ -331,7 +380,14 @@ var _dungeon_want := -1             ## --dungeon
 var _dungeon_knock_at := -1.0       ## --dungeon-knock
 var _dungeon_panel: ColorRect       ## the dungeon's screens: plain panels for now (no art yet)
 var _dungeon_label: Label
-var _dungeon_clock: Label           ## under the top bar: the countdown
+var _dungeon_clock: Label           ## under the top bar: the countdown (ECO-041: in the long dungeon two lines at the left)
+# ECO-041: the long dungeon (a trial for DES-006; the rules are in eco_spec.gd).
+var pause_acts := Eco.PAUSE_ACTS    ## in the long dungeon the player's hand works while the game is paused (F8)
+var _long_open := false             ## its panel - the account, the parties to come, the upgrades - is open (U)
+var _long_spent := 0                ## digging power spent on upgrades since the last party was settled
+var _long_panel: ColorRect
+var _long_label: Label
+var _long_want := false             ## --long-panel
 var _screen_frames := 0             ## --shots: drawn frames the screen now up has been up
 var _screen_shots := 0
 
@@ -356,6 +412,28 @@ var _notice_t := 0.0
 var _demo_i := 0
 var _demo_steps: Array = []        ## [seconds, cell]
 var _drag := false
+var _hand_layer: Node2D            ## ECO-040: draws the blocks a press would dig
+var _hand_cell := Vector2i(-1, -1) ## the cell under the mouse that the next three were worked out for ((-1, -1): the mouse is not on the map)
+var _hand_route: Array[Vector2i] = []  ## the blocks a press there would dig, in order
+var _hand_stale := true            ## the map has been changed by the hand since
+var _hand_age := 0.0               ## seconds since they were worked out
+var _hand_down := false            ## the left button is held on a stroke of digging
+var _hand_last := Vector2i(-1, -1) ## the cell the stroke was on last
+var _hand_tally := {"blocks": 0, "moss": 0, "ant": 0, "t3": 0, "dens": 0}   ## what the stroke has dug so far, and what it brought
+const KNOCK_STATS := {"knocks": 0, "moss": 0, "plant": 0, "ant": 0, "t3": 0}
+var knock_stats := KNOCK_STATS.duplicate()   ## ECO-042: knocks landed in this run, and creatures knocked dead by kind (an ant unit is one); kept apart from `counts`, whose printout must not change
+var _knock_aim := {}                ## ECO-042: what a right press would act on now: {} nothing, or {kind: "moss" | "plant" | "ant" | "t3" | "trap" | "entry", node: the creature or null, id: its instance id or 0, cell, marks: [[middle, half size], ...] to ring}
+var _knock_held: Node2D = null      ## the creature a held right button goes on knocking
+var _knock_held_kind := ""
+var _knock_wait := 0.0              ## real seconds until its next knock
+var _knocking := false              ## a knock is landing: a creature that dies now was knocked dead
+var _knock_plan: Array = []         ## --knocks: [seconds, cell]
+var _knock_i := 0
+var _hover_fixed := Vector2i(-1, -1)   ## --hover=x,y: the cell taken as under the mouse (for stills)
+var _hover_cells: Array[Vector2i] = []  ## --hover=x,y:x,y:...: with --shots, one of them for each still in turn (the last one stays)
+var _tip_panel: ColorRect          ## ECO-040: the lines beside the mouse
+var _tip_label: Label
+var _keys_label: Label             ## the bottom line: the mouse and the keys
 var _cam_cells := Vector2(-1, -1)
 var _next_uid := 1
 var _shots_dir := ""
@@ -410,6 +488,8 @@ func _ready() -> void:
 			_dungeon_knock_at = maxf(float(a.trim_prefix("--dungeon-knock=")), 0.0)
 		elif a.begins_with("--dungeon="):
 			_dungeon_want = clampi(int(a.trim_prefix("--dungeon=")), 1, Eco.DUNGEONS.size()) - 1
+		elif a == "--long-panel":
+			_long_want = true
 		elif a.begins_with("--view="):
 			view = clampi(int(a.trim_prefix("--view=")), 0, VIEW_ZOOM.size() - 1)
 		elif a.begins_with("--cam="):
@@ -474,6 +554,22 @@ func _ready() -> void:
 			hero_traps = a.trim_prefix("--hero-traps=") != "0"
 		elif a.begins_with("--hero-sight="):
 			hero_sight_job = a.trim_prefix("--hero-sight=") != "block"
+		elif a.begins_with("--hand="):
+			hand_new = a.trim_prefix("--hand=") != "old"
+		elif a.begins_with("--knock="):
+			knock_new = a.trim_prefix("--knock=") != "old"
+		elif a.begins_with("--knocks="):
+			for part in a.trim_prefix("--knocks=").split(","):
+				var sxy := part.split(":")
+				if sxy.size() == 3:
+					_knock_plan.append([float(sxy[0]), Vector2i(int(sxy[1]), int(sxy[2]))])
+		elif a.begins_with("--hover="):
+			for one in a.trim_prefix("--hover=").split(":"):
+				var at := one.split(",")
+				if at.size() == 2:
+					_hover_cells.append(Vector2i(int(at[0]), int(at[1])))
+			if not _hover_cells.is_empty():
+				_hover_fixed = _hover_cells[0]
 		elif a.begins_with("--hero-pool="):
 			hero_pool = a.trim_prefix("--hero-pool=") != "0"
 		elif a.begins_with("--t3-hunter="):
@@ -525,6 +621,7 @@ func _ready() -> void:
 	var demo_from_args := demo_on
 	if _dungeon_want >= 0 and not _selftest:
 		start_dungeon(_dungeon_want)      # ECO-037
+		_long_open = _long_want and _dungeon_long()       # ECO-041
 	else:
 		load_map(map_kind, map_seed)
 	demo_on = demo_from_args
@@ -649,6 +746,10 @@ func load_map(kind: String, seed := Eco.GEN_SEED) -> void:
 	fx.set_script(FxScript)
 	fx.z_index = 20
 	_world.add_child(fx)
+	_hand_layer = Node2D.new()          # ECO-040: the blocks a press would dig, over what moves and under the numbers
+	_hand_layer.z_index = 25
+	_hand_layer.draw.connect(_draw_hand)
+	_world.add_child(_hand_layer)
 	_debug = Node2D.new()
 	_debug.z_index = 30
 	_debug.draw.connect(_draw_debug)
@@ -666,7 +767,7 @@ func load_map(kind: String, seed := Eco.GEN_SEED) -> void:
 
 func new_map() -> void:
 	load_map("gen", randi() % 1000000 + 1)
-	_say("新地图：种子 %d" % map_seed if dungeon < 0 else "新地图：种子 %d。%s从第 1 波重新开始" % [map_seed, _dungeon_spec().name])
+	_say("新地图：种子 %d" % map_seed if dungeon < 0 else "新地图：种子 %d。%s从第 1 %s重新开始" % [map_seed, _dungeon_spec().name, "队" if _dungeon_long() else "波"])
 
 
 ## ECO-037. Tab: a fresh generated map in the next size of Eco.MAP_SIZES, with the seed in hand.
@@ -812,8 +913,14 @@ func do_reset() -> void:
 	_demo_i = 0
 	demo_on = false
 	_next_uid = 1
+	_hand_down = false                  # ECO-040: a stroke of digging does not go on into the new run
+	_hand_stale = true
+	knock_stats = KNOCK_STATS.duplicate()   # ECO-042
+	_knock_held = null
+	_knock_aim = {}
+	_knock_i = 0
 	_dungeon_reset()                    # ECO-037
-	_say("已重置" if dungeon < 0 else "%s：从第 1 波重新开始" % _dungeon_spec().name)
+	_say("已重置" if dungeon < 0 else "%s：从第 1 %s重新开始" % [_dungeon_spec().name, "队" if _dungeon_long() else "波"])
 
 
 func start_demo() -> void:
@@ -1075,6 +1182,13 @@ func _on_burrower_broke_soil(b: Node2D, at: Vector2) -> void:
 func _on_burrower_died(b: Node2D, had: int) -> void:
 	if b.den != null:
 		_release_den(b.den, "its keeper starved")
+	if _knocking:
+		# ECO-042: knocked dead by the player. What it held goes back as a slain one's does.
+		Rules.death_scatter_all(b.cell, had, grid, "creature-knocked(%d at %d,%d)" % [b.uid, b.cell.x, b.cell.y])
+		fx.ring(b.position, Color("ffd76a"), 6.0, 34.0, 0.5)
+		if _log:
+			print("[eco] t=%.2f creature %d is knocked dead by the player at %s after %.0f s: %d back to the soil" % [sim_time, b.uid, b.cell, b.age, had])
+		return
 	if b.slain:
 		Rules.death_scatter_all(b.cell, had, grid, "creature-slain(%d at %d,%d)" % [b.uid, b.cell.x, b.cell.y])
 		fx.ring(b.position, Color("ffd76a"), 6.0, 34.0, 0.5)
@@ -1502,6 +1616,12 @@ func _on_ant_member_died(a: Node2D) -> void:
 
 
 func _on_ant_starved(a: Node2D, had: int) -> void:
+	if _knocking:
+		# ECO-042: knocked dead by the player. What it held goes back as a slain one's does.
+		_return_to_soil(a.cell, a.position, had, "knocked(ant %d at %d,%d)" % [a.uid, a.cell.x, a.cell.y])
+		if _log:
+			print("[eco] t=%.2f ant %d is knocked dead by the player at %s carrying %d" % [sim_time, a.uid, a.cell, had])
+		return
 	if a.slain:
 		_return_to_soil(a.cell, a.position, had, "slain(ant %d at %d,%d)" % [a.uid, a.cell.x, a.cell.y])
 		counts.slain_ant_units += 1
@@ -3049,7 +3169,7 @@ func _wave_over(wave: int) -> void:
 	settling = wave
 	if upgrades_on and not _dungeon_last_wave():
 		_buy_due()
-		if not _selftest and _quit_after < 0.0 and _settle_panel != null:
+		if not _selftest and _quit_after < 0.0 and _settle_panel != null and not _dungeon_long():      # ECO-041: the long dungeon has no upgrade screen
 			_settle_label.text = settlement_text()
 			_fit_panel(_settle_panel, _settle_label)      # ECO-037: as tall as its text (it had grown a line past the panel)
 			_settle_panel.visible = true
@@ -3109,7 +3229,7 @@ func settlement_text() -> String:
 		text += "军力奖励：军力 %d（苔 %d、蚂蚁 %d、三级魔物 %d），这一波开始时 %d，增加 %d；(%d − %d) × ⌊%d ÷ %d⌋ ÷ (%d × %d) ＝ %d\n" % [info.army, info.by.moss, info.by.ant, info.by.t3, info.start, gain,
 			Eco.ARMY_BONUS_WAVE_CAP, n, gain, Eco.ARMY_BONUS_STEP, Eco.ARMY_BONUS_DIVISOR, n, info.bonus]
 		text += "时间奖励：这一波用时 %d 秒；(%d × %d ＋ %d − %d) × %d ＝ %d（不足 0 算 0）\n" % [info.seconds, Eco.TIME_BONUS_PER_WAVE, n, Eco.TIME_BONUS_BASE, info.seconds, Eco.TIME_BONUS_RATE, info.time]
-		if dungeon >= 0:
+		if dungeon >= 0 and not _dungeon_long():
 			# ECO-037: the rank the wave would get as things stand; an upgrade bought here lowers the sum
 			var low := int((_dungeon_spec().low as Array)[dungeon_wave - 1])
 			var high := int((_dungeon_spec().high as Array)[dungeon_wave - 1])
@@ -3132,14 +3252,16 @@ func buy_upgrade(tribe: String) -> String:
 	var cost := Rules.upgrade_cost(tribe, level)
 	if cost < 0:
 		return "%s已经是最高的第 %d 级" % [Eco.TRIBE_NAMES[tribe], level]
-	if settling == 0:
+	if settling == 0 and not _dungeon_long():      # ECO-041: in the long dungeon at any time
 		return "升级只能在一波勇者打完的升级画面里买"
 	if dig_power_on:
 		if dig_power < cost:
 			return "挖掘力不够：%s升到第 %d 级要 %d，现在只有 %d" % [Eco.TRIBE_NAMES[tribe], level + 1, cost, dig_power]
 		dig_power -= cost
 		dig_stats.spent_on_upgrades += cost
-		if _settle_info.has("spent"):
+		if settling == 0:
+			_long_spent += cost           # ECO-041: bought between two settlements; the last one's figures stay what they were
+		elif _settle_info.has("spent"):
 			_settle_info.spent += cost
 	tribe_level[tribe] = level + 1
 	dig_stats.upgrades += 1
@@ -3231,7 +3353,10 @@ func start_dungeon(i: int) -> void:
 	dig_power_on = true
 	upgrades_on = true
 	load_map("gen", map_seed)
-	_say("%s开始：地图 %d×%d，共 %d 波，开局挖掘力 %d。第 1 波的勇者 %d 秒后到；左键点入口那一格可以提前叫" % [spec.name, map_size.x, map_size.y, seconds.size(), dig_power_start, int(seconds[0])])
+	if _dungeon_long():
+		_say("%s开始：地图 %d×%d，%d 队勇者，开局挖掘力 %d。时间一直走，第 1 队 %s 后到；[B] 挪魔王，[U] 账和升级，%s点入口那一格提前叫" % [spec.name, map_size.x, map_size.y, seconds.size(), dig_power_start, _clock_text(float(seconds[0])), _knock_button()])
+	else:
+		_say("%s开始：地图 %d×%d，共 %d 波，开局挖掘力 %d。第 1 波的勇者 %d 秒后到；%s点入口那一格可以提前叫" % [spec.name, map_size.x, map_size.y, seconds.size(), dig_power_start, int(seconds[0]), _knock_button()])
 	if _log:
 		print("[eco] dungeon %d begins: map %dx%d seed %d, %d waves, digging power %d" % [dungeon + 1, map_size.x, map_size.y, map_seed, seconds.size(), dig_power_start])
 
@@ -3272,6 +3397,10 @@ func _dungeon_reset() -> void:
 	_dungeon_last = {}
 	_knock_lock = 0.0
 	_screen_frames = 0
+	_long_spent = 0                     # ECO-041
+	if not _dungeon_long():
+		_long_open = false
+	_long_refresh()
 	_dungeon_show("")
 	if dungeon < 0:
 		dungeon_phase = DG_OFF
@@ -3309,7 +3438,10 @@ func _dungeon_tick(delta: float) -> void:
 		var entry := hero_entry()
 		if entry.x >= 0:
 			fx.ring(Spec.center(entry) * Spec.CELL_PX, Color("d8342c"), 8.0, 64.0, 0.8)
-		_say("勇者还有 %d 秒就到" % ceili(maxf(dungeon_left, 0.0)))
+		if _dungeon_long():
+			_say("第 %d 队还有 %d 秒就到：要挪魔王趁现在（鼠标指着一格通道按 [B]）" % [dungeon_wave, ceili(maxf(dungeon_left, 0.0))])
+		else:
+			_say("勇者还有 %d 秒就到" % ceili(maxf(dungeon_left, 0.0)))
 	if dungeon_left <= 0.0:
 		dungeon_left = 0.0
 		_dungeon_heroes_come(false)
@@ -3353,8 +3485,8 @@ func _dungeon_heroes_come(called: bool) -> void:
 		var why := place_lord(_lord_want)   # --overlord: where the stand-in player wants him
 		if why != "":
 			print("[eco] --overlord=%d,%d: %s" % [_lord_want.x, _lord_want.y, why])
-	if _unattended():
-		_dungeon_fight()                  # nobody is there to move him: he stays where he stands
+	if _unattended() or _dungeon_long():
+		_dungeon_fight()                  # nobody is there to move him - or (ECO-041) the long dungeon stops for nothing: he stays where he stands
 		return
 	if lord_cell.x >= 0 and VIEW_ZOOM[view] > 0.0:
 		_camera.position = Spec.center(lord_cell) * Spec.CELL_PX      # as in the original, the view goes to him
@@ -3403,11 +3535,15 @@ func _dungeon_fight() -> void:
 	dungeon_phase = DG_FIGHT
 	_dungeon_show("")
 	var n := send_wave(int(waves[dungeon_wave - 1]) + 1)
-	if not _unattended() and VIEW_ZOOM[view] > 0.0:
-		var entry := hero_entry()
-		_camera.position = Vector2(entry.x + 0.5, entry.y + 4.5) * Spec.CELL_PX     # as in the original, the view goes to the entrance
-		_clamp_camera()
-	_say("第 %d 波开打：%d 个勇者从入口进来。交战中照样能挖，但新挖的通道勇者不会去探" % [dungeon_wave, n])
+	if _dungeon_long():
+		# ECO-041: the view stays where the player has it
+		_say("第 %d 队从入口进来了%s：%s。照样能挖，但新挖的通道勇者不会去探" % [dungeon_wave, "（敲入口叫来的，早了 %d 秒）" % ceili(dungeon_left) if _dungeon_called else "", _party_text(dungeon_wave - 1)])
+	else:
+		if not _unattended() and VIEW_ZOOM[view] > 0.0:
+			var entry := hero_entry()
+			_camera.position = Vector2(entry.x + 0.5, entry.y + 4.5) * Spec.CELL_PX     # as in the original, the view goes to the entrance
+			_clamp_camera()
+		_say("第 %d 波开打：%d 个勇者从入口进来。交战中照样能挖，但新挖的通道勇者不会去探" % [dungeon_wave, n])
 	if _log:
 		print("[eco] t=%.2f dungeon %d wave %d: the fight begins, %d heroes; the overlord is on %s" % [sim_time, dungeon + 1, dungeon_wave, n, lord_cell])
 
@@ -3415,6 +3551,9 @@ func _dungeon_fight() -> void:
 ## A wave of the dungeon has been settled (`info` is that settlement, as _settle_info): its rank,
 ## and the screen that shows both. The game stands still until the player goes on.
 func _dungeon_settled(info: Dictionary) -> void:
+	if _dungeon_long():
+		_long_settled(info)               # ECO-041
+		return
 	var spec := _dungeon_spec()
 	var low := int((spec.low as Array)[dungeon_wave - 1])
 	var high := int((spec.high as Array)[dungeon_wave - 1])
@@ -3438,14 +3577,15 @@ func _dungeon_lost() -> void:
 	var by := army_by_tribe()
 	var army: int = by.moss + by.ant + by.t3
 	var info := {"wave": dungeon_wave, "by": by, "army": army, "start": _army_start, "bonus": 0, "seconds": wave_seconds(), "time": 0, "left": dig_power, "spent": 0, "kept": dig_power, "next": dig_power}
-	dungeon_ranks.append(0)
+	var is_long := _dungeon_long()
+	dungeon_ranks.append(-1 if is_long else 0)
 	dungeon_seconds += int(info.seconds)
-	_dungeon_last = {"wave": dungeon_wave, "info": info, "rank": 0, "lost": true, "low": 0, "high": 0}
+	_dungeon_last = {"wave": dungeon_wave, "info": info, "rank": -1 if is_long else 0, "lost": true, "low": 0, "high": 0}
 	dungeon_phase = DG_SETTLED
 	if _log:
-		print("[eco] t=%.2f dungeon %d wave %d is lost: every part 0, rank %s, digging power stays %d" % [sim_time, dungeon + 1, dungeon_wave, Eco.DUNGEON_RANK_NAMES[0], dig_power])
-	if _unattended():
-		_dungeon_next()
+		print("[eco] t=%.2f dungeon %d wave %d is lost: every part 0, %s, digging power stays %d" % [sim_time, dungeon + 1, dungeon_wave, "no rank (the long dungeon)" if is_long else "rank %s" % Eco.DUNGEON_RANK_NAMES[0], dig_power])
+	if _unattended() or is_long:
+		_dungeon_next()                   # ECO-041: the long dungeon has no screen for a party; its result is up at once
 		return
 	_dungeon_show(_dungeon_settled_text())
 
@@ -3486,7 +3626,7 @@ func _dungeon_next() -> void:
 		return
 	dungeon_wave += 1
 	_dungeon_begin_dig()
-	_say("第 %d 波：勇者 %d 秒后到；左键点入口那一格可以提前叫" % [dungeon_wave, ceili(dungeon_left)])
+	_say("第 %d 波：勇者 %d 秒后到；%s点入口那一格可以提前叫" % [dungeon_wave, ceili(dungeon_left), _knock_button()])
 
 
 ## The dungeon is over. Its score and rank as the original reckons them (Rules.dungeon_score,
@@ -3501,7 +3641,7 @@ func _dungeon_finish() -> void:
 	var born: int = counts.born_dug + counts.born_brood + counts.born_ant + counts.born_worker + counts.born_burrower + counts.egg_hatched
 	var alive := count_alive() + count_alive(Plant.Stage.BUD) + count_alive(Plant.Stage.FLOWER) + ants_alive() + burrowers_alive()
 	dungeon_result = {"lost": lost, "waves": dungeon_ranks.size(), "dug": dig_stats.dug, "born": born, "died": maxi(born - alive, 0), "seconds": dungeon_seconds,
-		"army": army, "by": by, "power": dig_power, "score": Rules.dungeon_score(army, dig_power), "ranks": dungeon_ranks.duplicate(), "rank": Rules.dungeon_rank(dungeon_ranks)}
+		"army": army, "by": by, "power": dig_power, "score": Rules.dungeon_score(army, dig_power), "ranks": dungeon_ranks.duplicate(), "rank": -1 if _dungeon_long() else Rules.dungeon_rank(dungeon_ranks)}      # ECO-041: the long dungeon gives no letter
 	dungeon_phase = DG_RESULT
 	if _log or _unattended():
 		print("[eco] t=%.2f dungeon %d is over (%s): %s" % [sim_time, dungeon + 1, "lost" if lost else "cleared", dungeon_result])
@@ -3514,6 +3654,8 @@ func _dungeon_finish() -> void:
 
 ## What the screen of the dungeon's result says.
 func _dungeon_result_text() -> String:
+	if _dungeon_long():
+		return _long_result_text()        # ECO-041
 	var spec := _dungeon_spec()
 	var r := dungeon_result
 	var letters := ""
@@ -3539,6 +3681,7 @@ func _dungeon_result_text() -> String:
 func _dungeon_show(text: String, left := 190.0, width := 900.0, low := false) -> void:
 	if _dungeon_panel == null:
 		return
+	_long_refresh()                       # ECO-041: the long dungeon's panel gives way to a screen of the dungeon, and is back when the screen is down
 	_dungeon_panel.visible = text != ""
 	if text == "":
 		return
@@ -3561,13 +3704,23 @@ func _dungeon_clock_refresh() -> void:
 		match dungeon_phase:
 			DG_DIG, DG_KNOCK:
 				near = dungeon_left <= Eco.DUNGEON_NOTICE_SECONDS
-				text = "勇者还有 %d 秒到 · 点入口那一格可以提前叫" % ceili(dungeon_left)
+				text = "勇者还有 %d 秒到 · %s点入口那一格可以提前叫" % [ceili(dungeon_left), _knock_button()]
+				if _dungeon_long():       # ECO-041: when the next party comes, and under it who they are
+					text = "第 %d / %d 队 · %s 后到\n%s" % [dungeon_wave, (_dungeon_spec().waves as Array).size(), _clock_text(dungeon_left), _party_text(dungeon_wave - 1)]
 			DG_PLACE:
 				text = "勇者到了入口 · 放好魔王按 [Enter] 开打"
 			DG_FIGHT:
 				text = "交战中 · 这一波已用 %d 秒" % wave_seconds()
+				if _dungeon_long():
+					text = "第 %d / %d 队在场 · 已用 %d 秒\n%s" % [dungeon_wave, (_dungeon_spec().waves as Array).size(), wave_seconds(), _party_text(dungeon_wave - 1)]
 	_dungeon_clock.text = text
 	_dungeon_clock.modulate = Color(1.0, 0.5, 0.45) if near else Color.WHITE
+	# ECO-041: the long dungeon's two lines stand on the left, clear of the entrance in the middle of the map
+	# (in the first stills one line across the middle lay over the hero coming in)
+	var on_left := _dungeon_long()
+	_dungeon_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if on_left else HORIZONTAL_ALIGNMENT_CENTER
+	_dungeon_clock.position.x = 16.0 if on_left else 0.0
+	_long_refresh()                       # ECO-041: the long dungeon's panel, while it is open
 
 
 ## --shots (a run with a window that nobody plays): a screen of the dungeon does not wait for a
@@ -3598,9 +3751,138 @@ func _dungeon_shots() -> void:
 			get_tree().quit()
 
 
-## The dungeon's input: F1 to F4 at any time, and everything else while a dungeon is being
-## played. True: the event has been dealt with here. False: the scene's own handling has it
-## (digging, the upgrade screen, the view, the other trials' keys).
+# ------------------------------------------------------------------ the long dungeon (ECO-041)
+
+## The dungeon being played is the long one: time runs on in it, and nothing stops for the player.
+func _dungeon_long() -> bool:
+	return dungeon >= 0 and bool(_dungeon_spec().get("long", false))
+
+
+## The game is paused and that keeps the player's hand off: in a dungeon - but not in the long
+## one while its switch is on. (Free play lets the player dig on pause, as ever.)
+func _pause_blocks() -> bool:
+	return paused and dungeon >= 0 and not (_dungeon_long() and pause_acts)
+
+
+## Who comes in party `i` (from 0) of the dungeon being played: "name（job）、name（job）".
+func _party_text(i: int) -> String:
+	var waves: Array = _dungeon_spec().waves
+	var who := ""
+	for k: int in Eco.HERO_WAVES[int(waves[clampi(i, 0, waves.size() - 1)])]:
+		var kind: Dictionary = Eco.HERO_KINDS[k]
+		who += "%s%s（%s）" % ["" if who == "" else "、", kind.name, kind.job]
+	return who
+
+
+## Seconds to go, as minutes:seconds.
+func _clock_text(seconds: float) -> String:
+	var whole := ceili(maxf(seconds, 0.0))
+	@warning_ignore("integer_division")
+	var minutes := whole / 60
+	return "%d:%02d" % [minutes, whole % 60]
+
+
+## A party of the long dungeon has been settled (`info` as _settle_info). No letter and no
+## screen: the next party's time begins at once; after the last one the dungeon's result is up.
+func _long_settled(info: Dictionary) -> void:
+	var was := dungeon_wave
+	dungeon_ranks.append(-1)              # one more party settled; the long dungeon gives no letters
+	dungeon_seconds += int(info.seconds)
+	_dungeon_last = {"wave": was, "info": info, "rank": -1, "lost": false, "low": 0, "high": 0, "bought": _long_spent}
+	_long_spent = 0
+	dungeon_phase = DG_SETTLED
+	if _log:
+		print("[eco] t=%.2f long dungeon, party %d settled: digging power %d -> %d (army bonus %d, time bonus %d, %d s; upgrades since the last one %d)" % [sim_time, was, int(info.kept), int(info.next), int(info.bonus), int(info.time), int(info.seconds), int(_dungeon_last.bought)])
+	_dungeon_next()
+	if dungeon_phase == DG_DIG:
+		_say("第 %d 队打完，当场结算：挖掘力 %d → %d（× 1.2，军力奖励 %d，时间奖励 %d）。第 %d 队 %s 后到；[U] 看账、买升级" % [was, int(info.kept), int(info.next), int(info.bonus), int(info.time), dungeon_wave, _clock_text(dungeon_left)])
+
+
+## What the screen of the long dungeon's result says: the original's score, and no letter.
+func _long_result_text() -> String:
+	var spec := _dungeon_spec()
+	var r := dungeon_result
+	var total := (spec.waves as Array).size()
+	var seconds: int = r.seconds
+	@warning_ignore("integer_division")
+	var minutes := seconds / 60
+	var text := "%s · 总结算%s\n\n" % [spec.name, "（魔王被带走，这一关输了；打完了 %d / %d 队）" % [maxi(int(r.waves) - 1, 0), total] if r.lost else "（%d 队都打完了）" % total]
+	text += "挖了 %d 格      诞生 %d      死亡 %d      用时 %d 分 %d 秒（暂停的时间不算）\n" % [r.dug, r.born, r.died, minutes, seconds % 60]
+	text += "最终军力 %d（苔 %d、蚂蚁 %d、三级魔物 %d）\n" % [r.army, r.by.moss, r.by.ant, r.by.t3]
+	text += "剩下的挖掘力 %d\n\n" % r.power
+	text += "SCORE  %d      ＝ 最终军力 %d ＋ 剩下的挖掘力 %d × %d\n" % [r.score, r.army, r.power, Eco.DUNGEON_SCORE_RATE]
+	text += "没有评价字母：原作的门槛是给各关各波定的，接成一关以后对不上，没有另造\n\n"
+	text += "[R] 这一关重来      [N] 换一张图重来      [F1] [F2] [F3] 短关      [F4] 回自由模式"
+	return text
+
+
+## What the long dungeon's panel says: the last settlement, the parties to come, the upgrades.
+func _long_text() -> String:
+	var spec := _dungeon_spec()
+	var waves: Array = spec.waves
+	var seconds: Array = spec.seconds
+	var text := "%s · 账和升级      游戏不停，[U] 关上\n" % spec.name
+	if _dungeon_last.is_empty():
+		text += "还没有打完过一队：开局挖掘力 %d，现在 %d\n" % [dig_power_start, dig_power]
+	else:
+		var info: Dictionary = _dungeon_last.info
+		text += "第 %d 队打完时的结算：剩下的 %d × 1.2 ＝ %d，军力奖励 %d（军力 %d，比上一次结算时多 %d），时间奖励 %d（用时 %d 秒），合计 %d；现在 %d\n" % [
+			_dungeon_last.wave, info.kept, Rules.dig_kept(info.kept), info.bonus, info.army, maxi(int(info.army) - int(info.start), 0), info.time, info.seconds, info.next, dig_power]
+	text += "接下来："
+	var shown := 0
+	for i in range(dungeon_wave - 1, waves.size()):
+		if shown == Eco.LONG_AHEAD:
+			text += "\n        ……一共 %d 队" % waves.size()
+			break
+		var when := "上一队打完后 %d 秒到" % int(seconds[i])
+		if i == dungeon_wave - 1:
+			when = "已经在场" if dungeon_phase == DG_FIGHT else "%s 后到" % _clock_text(dungeon_left)
+		text += "%s第 %d 队，%s：%s" % ["" if shown == 0 else "\n        ", i + 1, when, _party_text(i)]
+		shown += 1
+	text += "\n升级：[Q] [E] [C] 买，从现在的挖掘力 %d 里出；之后出生的换成下一种，已经在场上的不变\n" % dig_power
+	text += _settle_line("moss", "Q") + "\n" + _settle_line("ant", "E") + "\n" + _settle_line("t3", "C")
+	return text
+
+
+## Once a frame in a dungeon, and when the panel is opened or shut: the long dungeon's panel
+## is up while it is open and none of the dungeon's screens is, as tall as its text, low on the
+## screen.
+func _long_refresh() -> void:
+	if _long_panel == null:
+		return
+	var on := _long_open and _dungeon_long() and (dungeon_phase == DG_DIG or dungeon_phase == DG_FIGHT)
+	_long_panel.visible = on
+	if not on:
+		return
+	var text := _long_text()
+	if text != _long_label.text:
+		_long_label.text = text
+		_fit_panel(_long_panel, _long_label)
+		_long_panel.position.y = 720.0 - HUD_BOTTOM - 8.0 - _long_panel.size.y
+
+
+## The mouse is over the long dungeon's open panel.
+func _over_long_panel() -> bool:
+	return _long_panel != null and _long_panel.visible and Rect2(_long_panel.position, _long_panel.size).has_point(_mouse_on_screen())
+
+
+## B in the long dungeon: the overlord goes to the open cell under the mouse. Only while no hero
+## is in, and to where he may stand (both ECO-030's rules); here he cannot be taken off the map.
+func _long_move_lord() -> void:
+	if _pause_blocks():
+		_say("暂停着只能看，不能下手（[F8] 改成暂停着也能下手）：按 [P] 继续")
+		return
+	var c := _mouse_cell()
+	if c == lord_cell:
+		_say("魔王已经在这一格")
+		return
+	var why := place_lord(c)
+	_say(why if why != "" else "魔王挪到 %s：勇者进来以后就不能再挪" % c)
+
+
+## The dungeon's input: F1 to F4, F7 and F8 at any time, and everything else while a dungeon is
+## being played. True: the event has been dealt with here. False: the scene's own handling has
+## it (digging, the upgrade screen, the view, the other trials' keys).
 func _dungeon_input(event: InputEvent) -> bool:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
@@ -3608,11 +3890,18 @@ func _dungeon_input(event: InputEvent) -> bool:
 				var which: int = event.keycode - KEY_F1
 				start_dungeon(which)
 				return true
+			KEY_F7:
+				start_dungeon(Eco.DUNGEON_LONG)       # ECO-041
+				return true
+			KEY_F8:
+				pause_acts = not pause_acts           # ECO-041
+				_say("长关里暂停的时候：照样能挖、%s、挪魔王、买升级（试验）" % ("敲魔物、拆陷阱、敲入口" if knock_new else "敲入口") if pause_acts else "长关里暂停的时候：只能看，不能下手（和短关一样）")
+				return true
 			KEY_F4:
 				if dungeon >= 0:
 					leave_dungeon()
 				else:
-					_say("现在就是自由模式：[F1] [F2] [F3] 开原作二代第 1、2、3 关的流程")
+					_say("现在就是自由模式：[F1] [F2] [F3] 开原作二代第 1、2、3 关的流程，[F7] 开长关")
 				return true
 	if dungeon < 0:
 		return false
@@ -3632,10 +3921,12 @@ func _dungeon_input(event: InputEvent) -> bool:
 			DG_RESULT:
 				_say("这一关已经结束：[R] 重来，[F1] [F2] [F3] 开一关，[F4] 回自由模式")
 			_:
-				if paused:
-					_say("暂停着不能挖，也不能叫勇者（暂停的时间不算进这一波）：按 [P] 继续")
-				elif dungeon_phase == DG_DIG and at == hero_entry():
-					_dungeon_knock()
+				if _over_long_panel():
+					pass                      # ECO-041: a click on the open panel does not dig what is under it
+				elif _pause_blocks():
+					_say("暂停着只能看，不能下手（[F8] 改成暂停着也能下手）：按 [P] 继续" if _dungeon_long() else "暂停着不能挖，也不能叫勇者（暂停的时间不算进这一波）：按 [P] 继续")
+				elif not knock_new and dungeon_phase == DG_DIG and at == hero_entry():
+					_dungeon_knock()          # ECO-042: with the new mouse the knock on the entrance is a right press (_knock_press)
 				else:
 					return false              # an ordinary dig
 		return true
@@ -3677,11 +3968,29 @@ func _dungeon_input(event: InputEvent) -> bool:
 		return true                       # with a screen up no other key does anything
 	match event.keycode:
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0, KEY_MINUS:
-			_say("关卡流程里勇者按波自己来：左键点入口那一格可以提前叫")
-		KEY_L, KEY_U:
+			_say("关卡流程里勇者按波自己来：%s点入口那一格可以提前叫" % _knock_button())
+		KEY_L:
 			_say("关卡流程里挖掘力和升级一直开着；[F4] 回自由模式")
+		KEY_U:
+			if _dungeon_long():
+				_long_open = not _long_open       # ECO-041: the panel of the account and the upgrades
+				_long_refresh()
+			else:
+				_say("关卡流程里挖掘力和升级一直开着；[F4] 回自由模式")
 		KEY_B:
-			_say("关卡流程里，魔王要等勇者到了入口再放")
+			if _dungeon_long():
+				_long_move_lord()             # ECO-041
+			else:
+				_say("关卡流程里，魔王要等勇者到了入口再放")
+		KEY_Q, KEY_E, KEY_C:
+			if not _dungeon_long():
+				return false                  # as before: the scene's own handling answers
+			if not _long_open:
+				_say("先按 [U] 打开账和升级的面板，再按 [Q] [E] [C] 买")
+			elif _pause_blocks():
+				_say("暂停着只能看，不能下手（[F8] 改成暂停着也能下手）：按 [P] 继续")
+			else:
+				return false                  # ECO-041: the scene's own keys buy; buy_upgrade lets them at any time here
 		KEY_TAB:
 			_say("关卡流程里地图大小跟着关走；[F4] 回自由模式")
 		_:
@@ -3802,6 +4111,9 @@ func sim_advance(delta: float) -> void:
 	while demo_on and _exp_put_i < _exp_put.size() and sim_time >= _exp_put[_exp_put_i][0]:
 		put_creature(_exp_put[_exp_put_i][1], _exp_put[_exp_put_i][2])
 		_exp_put_i += 1
+	while _knock_i < _knock_plan.size() and sim_time >= _knock_plan[_knock_i][0]:      # ECO-042, --knocks
+		_knock_staged(_knock_plan[_knock_i][1])
+		_knock_i += 1
 	# Mosss pass through each other; when two overlap, each leans to its own side so
 	# both stay readable. Purely visual.
 	for s in mosses:
@@ -4110,6 +4422,8 @@ func _process(delta: float) -> void:
 			print("[eco] skills used: %s" % [skill_counts])
 		if not trap_counts.is_empty() or not traps.is_empty():
 			print("[eco] traps: %s, standing %d" % [trap_counts, traps.size()])
+		if knock_stats.knocks > 0:
+			print("[eco] knocks: %s" % [knock_stats])      # ECO-042
 		if lord_cell.x >= 0 or lost:
 			print("[eco] overlord: %s" % ("carried out, the run is lost" if lost else ("on %s, carried by hero %d" % [lord_cell, lord_carrier.uid] if lord_carrier != null else "on %s" % lord_cell)))
 		if dig_power_on or upgrades_on:
@@ -4120,13 +4434,26 @@ func _process(delta: float) -> void:
 		if _stats_on:
 			_print_soil_stats()
 		get_tree().quit()
-	var hover := Spec.cell_of(_world.get_local_mouse_position() / Spec.CELL_PX)
-	map.set_hover(hover)
+	_knock_frame(delta)                   # ECO-042: before the hand, whose lines beside the mouse name what it found
+	if hand_new:
+		map.set_hover(Vector2i(-1, -1))   # ECO-040: the hand draws the cell under the mouse itself
+		_hand_frame(delta)
+	else:
+		map.set_hover(_mouse_cell())
+		if knock_new or _tip_panel.visible:
+			# ECO-042 with the hand of before: lines beside the mouse only for what a right press would act on
+			_hand_cell = _mouse_cell()
+			_hand_route.clear()
+			_tip_show(_tip_text(_hand_cell) if not _knock_aim.is_empty() else "")
+			if _tip_panel.visible:
+				_tip_place()
 
 	if _shots_dir != "" and sim_time >= _shot_from + _shot_step * _shot_n:
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("%s/f_%02d.png" % [_shots_dir, _shot_n])
 		_shot_n += 1
+		if not _hover_cells.is_empty():
+			_hover_fixed = _hover_cells[mini(_shot_n, _hover_cells.size() - 1)]   # ECO-040: the next still looks at the next cell
 		if _shot_n >= _shot_count:
 			get_tree().quit()
 
@@ -4135,16 +4462,29 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _dungeon_input(event):
 		return                            # ECO-037: F1 to F4, and what a dungeon being played takes for itself
 	if event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_LEFT and event.pressed and lost:
+		if event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+			_hand_down = false            # ECO-040: the stroke of digging is over
+		elif event.button_index == MOUSE_BUTTON_MIDDLE:
+			_drag = event.pressed         # ECO-042: the view is dragged with the middle button (with either mouse)
+		elif event.button_index == MOUSE_BUTTON_RIGHT and not knock_new:
+			_drag = event.pressed         # the mouse of before: and with the right one
+		elif event.button_index == MOUSE_BUTTON_RIGHT and not event.pressed:
+			_knock_held = null            # ECO-042: the held knock is over
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			_knock_press()                # ECO-042
+		elif event.button_index == MOUSE_BUTTON_LEFT and event.pressed and lost:
 			_say("魔王被带走了，这一局已经输了：按 [R] 重来")
 		elif event.button_index == MOUSE_BUTTON_LEFT and event.pressed and settling != 0:
 			_say("升级画面开着：先按 Enter 或空格继续（继续以后结算）")
 		elif event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 			var at := Spec.cell_of(_world.get_local_mouse_position() / Spec.CELL_PX)
-			if not _pull_trap(at):        # ECO-033: a click on a trap pulls it out
-				do_dig(at)
-		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			_drag = event.pressed
+			if not knock_new and _pull_trap(at):      # ECO-033: a click on a trap pulls it out (ECO-042: with the new mouse that is a right press)
+				pass
+			elif not hand_new:
+				if not knock_new or _mouse_on_map():  # ECO-042: with the new mouse no button reaches the map through the bars
+					do_dig(at)
+			elif _mouse_on_map():
+				_hand_begin(at)           # ECO-040
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_step_view(-1)
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
@@ -4241,6 +4581,24 @@ func _unhandled_input(event: InputEvent) -> void:
 				hero_sight_job = not hero_sight_job
 				_refresh_view_label()
 				_say("勇者追魔物时看哪里：照原作，按职业和朝向只看身边一两格（剑士一圈 8 格；战士前方 1 格、两侧各 2 格；魔法师和猎人前方 1 格、两侧各 1 格，朝左右时另加上下两行里往前隔 2 到 4 格的各 3 格）。[G] 的调试显示里用黄框标出" if hero_sight_job else "勇者追魔物时看哪里：15×9 的一整块、5 步以内（改之前的样子）")
+			KEY_F6:
+				hand_new = not hand_new
+				_hand_down = false
+				_hand_stale = true
+				_tip_show("")
+				_hand_layer.queue_redraw()
+				_refresh_keys_label()
+				_say("玩家的手：新的。左键按在哪块土上，通道就从最近的地方挖过去；按住拖动，鼠标经过的土一路挖开；鼠标停着，旁边有说明（试验）" if hand_new else "玩家的手：原来的。点一下挖一格，只能挖挨着通道的土")
+			KEY_F9:
+				knock_new = not knock_new
+				_drag = false
+				_knock_held = null
+				_knock_aim = {}
+				_hand_stale = true
+				_tip_show("")
+				_hand_layer.queue_redraw()
+				_refresh_keys_label()
+				_say("鼠标：新的。右键敲指针指着的那一只魔物（先亮圈；一下扣最大 HP 的 %d%%，不花挖掘力；按住连敲），右键也拆陷阱、敲入口；左键只管土；中键拖动画面（试验）" % Eco.KNOCK_PERCENT if knock_new else "鼠标：原来的。左键点陷阱拆掉、点入口叫勇者，右键拖动画面；魔物敲不到")
 			KEY_U:
 				upgrades_on = not upgrades_on
 				_say("升级：开。一波勇者打完时游戏暂停、出升级画面（继续以后才结算），在那里按 [Q] [E] [C] 给苔、蚂蚁、三级魔物换下一种；只影响之后出生的（试验）" if upgrades_on else "升级：关。之后出生的都是第一种；已经出生的不变")
@@ -4252,6 +4610,635 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_B: _lord_at_mouse()
 			KEY_TAB: next_map_size()          # ECO-037 (F1 to F4 are dealt with in _dungeon_input)
 			KEY_ESCAPE: get_tree().quit()
+
+
+# ------------------------------------------------------------------ the player's hand (ECO-040)
+
+## The cell under the mouse (--hover: the cell named there).
+func _mouse_cell() -> Vector2i:
+	if _hover_fixed.x >= 0:
+		return _hover_fixed
+	return Spec.cell_of(_world.get_local_mouse_position() / Spec.CELL_PX)
+
+
+## Where the mouse is on the 1280 x 720 the bars are laid out in (--hover: the middle of that cell).
+func _mouse_on_screen() -> Vector2:
+	var at: Vector2 = Spec.center(_hover_fixed) * Spec.CELL_PX if _hover_fixed.x >= 0 else _world.get_local_mouse_position()
+	return _world.get_global_transform_with_canvas() * at
+
+
+## Whether the mouse is over the map and not over the bars above and below it. Stills are not
+## to depend on where the mouse happens to be: with --shots only --hover counts.
+func _mouse_on_map() -> bool:
+	if _hover_fixed.x >= 0:
+		return true
+	if _shots_dir != "":
+		return false
+	var m := _mouse_on_screen()
+	return m.x >= 0.0 and m.x <= 1280.0 and m.y >= HUD_TOP and m.y <= 720.0 - HUD_BOTTOM and not _over_long_panel()      # ECO-041: nor over the long dungeon's open panel
+
+
+## Whether a press digs now: not under the screens that stand over the game, and in a dungeon
+## not while it is paused (all as before ECO-040; ECO-041: the long dungeon has a switch for
+## the last).
+func _hand_can_dig() -> bool:
+	return not lost and settling == 0 and not dungeon_holds() and not _pause_blocks()
+
+
+## What digging a block that holds `had` brings, as do_dig settles it (the two are to be kept
+## in step): the tribe that is born, or "" for nothing.
+func _dig_bears(had: int) -> String:
+	if had > 0 and had <= Eco.SPAWN_MAX_SOIL_NUTRIENT:
+		return "moss"
+	if had >= Eco.PREDATOR_SOIL_MIN and had <= Eco.PREDATOR_SOIL_MAX and not exp_no_ants:
+		return "ant"
+	if had > Eco.PREDATOR_SOIL_MAX:
+		return "t3"
+	return ""
+
+
+## The name of what is born of a tribe now (ECO-025: the species in hand).
+func _born_name(tribe: String) -> String:
+	return Eco.SPECIES_NAMES[tribe][tribe_level[tribe] - 1]
+
+
+## The same in words, for the lines beside the mouse.
+func _dig_brings_text(had: int) -> String:
+	match _dig_bears(had):
+		"moss":
+			var take := mini(had, Eco.NUTRIENT_CAPACITY)
+			return "出%s，带走 %d 点养分%s" % [_born_name("moss"), take, "\n其余 %d 点散到周围的土里" % (had - take) if had > take else ""]
+		"ant":
+			return "出%s，带走全部养分" % _born_name("ant")
+		"t3":
+			return "出%s，带走全部养分" % _born_name("t3")
+	return "不出东西，养分散到周围的土里" if had > 0 else "不出东西（里面没有养分）"
+
+
+## How many blocks of the way shown the digging power in hand pays for.
+func _hand_afford() -> int:
+	if not dig_power_on:
+		return _hand_route.size()
+	@warning_ignore("integer_division")
+	return mini(_hand_route.size(), dig_power / Eco.DIG_COST)
+
+
+## The dens a tunnel through the first `n` blocks of the way shown would open (ECO-016: a den
+## with a tunnel right beside it is dug open, and its egg broken).
+func _hand_dens(n: int) -> Array:
+	var opened: Array = []
+	for d in dens:
+		for i in mini(n, _hand_route.size()):
+			var step: Vector2i = _hand_route[i] - d.cell
+			if absi(step.x) + absi(step.y) == 1:
+				opened.append(d)
+				break
+	return opened
+
+
+## A left press with the new hand on cell `at` (a trap there has been seen to already): a
+## stroke of digging begins.
+func _hand_begin(at: Vector2i) -> void:
+	_hand_down = true
+	_hand_last = at
+	for k: String in _hand_tally:
+		_hand_tally[k] = 0
+	if grid.is_den(at):
+		_say("这是三级魔物的窝，不能直接挖；挖掉紧挨着它的土，窝就会被挖开")
+	elif grid.in_bounds(at) and grid.kind(at) == Spec.ROCK:
+		_say("岩石挖不动")
+	else:
+		_hand_dig_to(at)
+
+
+## The button is down on cell `c`: dig the way to it, block after block, each settled by do_dig
+## as a dig always is. Nothing if it is not soil: the stroke just goes on.
+func _hand_dig_to(c: Vector2i) -> void:
+	if not grid.in_bounds(c) or not grid.is_soil(c):
+		return
+	var route: Array[Vector2i] = Rules.dig_route(c, grid)
+	if route.is_empty():
+		_say("这块土被岩石或窝隔着，从通道接不过去")
+		return
+	var opened: int = counts.den_breached
+	for b: Vector2i in route:
+		var alone: bool = _hand_tally.blocks == 0 and route.size() == 1   # one block and no more yet: do_dig says what came of it, as before
+		var tribe := _dig_bears(grid.nutrient(b))
+		if not do_dig(b, not alone):
+			if not alone and dig_power_on and dig_power < Eco.DIG_COST:
+				_say("挖掘力用完了：要等一波勇者打完，按当时活着的魔物补")
+			_hand_down = false            # the stroke ends where it could not go on
+			break
+		_hand_tally.blocks += 1
+		if tribe != "":
+			_hand_tally[tribe] += 1
+	_hand_tally.dens += counts.den_breached - opened
+	if _hand_tally.blocks > 1:
+		var born := ""
+		for tribe: String in Eco.TRIBES:
+			if _hand_tally[tribe] > 0:
+				born += "%s%s %d" % ["" if born == "" else "、", _born_name(tribe), _hand_tally[tribe]]
+		_say("这一笔挖了 %d 格：%s%s" % [_hand_tally.blocks, "出" + born if born != "" else "没有出东西",
+			"；挖开了 %d 个窝" % _hand_tally.dens if _hand_tally.dens > 0 else ""])
+	_hand_stale = true
+
+
+## Every frame with the new hand: go on with a stroke of digging, and keep what is shown for
+## the cell under the mouse (worked out again when the mouse comes to another cell, when the
+## hand has dug, and a few times a second, since the map changes by itself).
+func _hand_frame(delta: float) -> void:
+	var on_map := _mouse_on_map()
+	var at := _mouse_cell() if on_map else Vector2i(-1, -1)
+	if _hand_down:
+		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or not _hand_can_dig():
+			_hand_down = false
+		elif on_map and at != _hand_last:
+			for c: Vector2i in Rules.cells_along(_hand_last, at):
+				if not _hand_down:
+					break                     # it ended on the way (the digging power ran out)
+				_hand_dig_to(c)
+			_hand_last = at
+	_hand_age += delta
+	if at != _hand_cell or _hand_stale or _hand_age >= Eco.HAND_REFRESH_SECONDS:
+		_hand_cell = at
+		_hand_stale = false
+		_hand_age = 0.0
+		_hand_route.clear()
+		if on_map and _hand_can_dig():
+			_hand_route = Rules.dig_route(at, grid)
+		_tip_show(_tip_text(at) if on_map and settling == 0 and not lost and not dungeon_holds() else "")
+		_hand_layer.queue_redraw()
+	if _tip_panel.visible:
+		_tip_place()
+
+
+## The hand's layer: the blocks a left press would dig (ECO-040), and a ring round what a right
+## press would act on (ECO-042).
+func _draw_hand() -> void:
+	if grid == null:
+		return
+	if hand_new and grid.in_bounds(_hand_cell):
+		_draw_dig_preview()
+	if knock_new:
+		_draw_knock()
+
+
+## The cell under the mouse and the blocks a press on it would dig.
+func _draw_dig_preview() -> void:
+	var u := Spec.CELL_PX
+	var k := maxf(1.0, 1.0 / _camera.zoom.x)      # lines and dots keep their size on screen when the view is small
+	var inset := Vector2(3, 3)
+	var inner := Vector2(u - 6, u - 6)
+	if grid.is_open(_hand_cell):
+		_hand_layer.draw_rect(Rect2(Vector2(_hand_cell) * u + inset, inner), Color(0.7, 0.95, 1.0, 0.35), false, 1.5 * k)
+		return
+	if _hand_route.is_empty():
+		# rock, a den, soil that no way leads to, or no digging now
+		_hand_layer.draw_rect(Rect2(Vector2(_hand_cell) * u + inset, inner), Color(1, 0.4, 0.35, 0.3), false, 1.5 * k)
+		return
+	var n := _hand_route.size()
+	var afford := _hand_afford()
+	# the way as one line, from the open cell it starts beside
+	var first: Vector2i = _hand_route[0]
+	var from := first
+	if n > 1 and grid.is_open(first * 2 - _hand_route[1]):
+		from = first * 2 - _hand_route[1]
+	else:
+		for d: Vector2i in Eco.N4:
+			if grid.is_open(first + d):
+				from = first + d
+				break
+	var line := PackedVector2Array([Spec.center(from) * u])
+	for b: Vector2i in _hand_route:
+		line.append(Spec.center(b) * u)
+	_hand_layer.draw_polyline(line, Color(C_HAND, 0.55), 3.0 * k)
+	for i in n:
+		var b: Vector2i = _hand_route[i]
+		var col := C_HAND if i < afford else C_HAND_SHORT
+		var r := Rect2(Vector2(b) * u + inset, inner)
+		_hand_layer.draw_rect(r, Color(col, 0.13))
+		_hand_layer.draw_rect(r, Color(col, 0.85 if i == n - 1 else 0.45), false, 2.0 * k)
+		var tribe := _dig_bears(grid.nutrient(b))
+		if tribe != "":
+			var mid := Spec.center(b) * u
+			var dot := minf(6.0 * k, u * 0.2)     # never more than a part of the block, however small the view
+			_hand_layer.draw_circle(mid, dot * 1.35, Color(0, 0, 0, 0.55))
+			_hand_layer.draw_circle(mid, dot, HAND_BORN_COLORS[tribe])
+	for d in _hand_dens(afford):
+		_hand_layer.draw_rect(Rect2(Vector2(d.cell) * u + Vector2(1, 1), Vector2(u - 2, u - 2)), Color(C_HAND_SHORT, 0.9), false, 3.0 * k)
+
+
+## The lines beside the mouse for cell `c`: what it is, what is on it, and what a press on it
+## would do. Read after the way to it has been worked out.
+func _tip_text(c: Vector2i) -> String:
+	if not grid.in_bounds(c):
+		return ""
+	var lines := PackedStringArray()
+	if grid.is_den(c):
+		var egg := ""
+		for d in dens:
+			if d.cell == c:
+				egg = "，里面有蛋" if d.has_egg else "，里面没有蛋"
+		lines.append("三级魔物的窝%s" % egg)
+		lines.append("不能直接挖")
+		lines.append("通道挖到它旁边，窝会被挖开，蛋会碎")
+	elif grid.kind(c) == Spec.ROCK:
+		lines.append("岩石：挖不动")
+	elif grid.is_soil(c):
+		var had: int = grid.nutrient(c)
+		lines.append("土，养分 %d" % had)
+		lines.append("挖开：%s" % _dig_brings_text(had))
+		for b in burrowers:
+			if b.alive and b.in_soil and b.cell == c:
+				lines.append("土里有一只%s" % Eco.SPECIES_NAMES["t3"][b.level - 1])
+				lines.append("挖开这一块，它会被挖出来")
+		var n := _hand_route.size()
+		if not _hand_can_dig():
+			if dungeon >= 0 and paused:
+				lines.append("暂停着不能挖")
+		elif n == 0:
+			lines.append("被岩石或窝隔着，从通道接不过去")
+		else:
+			var afford := _hand_afford()
+			if n > 1:
+				var born := {"moss": 0, "ant": 0, "t3": 0}
+				for b: Vector2i in _hand_route:
+					var tribe := _dig_bears(grid.nutrient(b))
+					if tribe != "":
+						born[tribe] += 1
+				var list := ""
+				for tribe: String in Eco.TRIBES:
+					if born[tribe] > 0:
+						list += "%s%s %d" % ["" if list == "" else "、", _born_name(tribe), born[tribe]]
+				lines.append("没挨着通道：按左键从最近的通道挖过来")
+				lines.append("共 %d 格%s" % [n, "，花 %d 点挖掘力" % (n * Eco.DIG_COST) if dig_power_on else ""])
+				lines.append("沿路按现在的养分：%s" % ("出" + list if list != "" else "不出东西"))
+			if afford < n:
+				lines.append("挖掘力只有 %d 点，只够挖前 %d 格" % [dig_power, afford] if afford > 0 else "挖掘力用完了，挖不了")
+			var opened := _hand_dens(afford).size()
+			if opened > 0:
+				lines.append("会挖开 %d 个三级魔物的窝" % opened)
+	else:
+		# an open cell with nothing on it says nothing
+		var aim: String = _knock_aim.get("kind", "") if knock_new else ""      # ECO-042: what a right press would act on
+		var aimed: Variant = _knock_aim.get("node") if knock_new else null
+		if aimed != null and (not is_instance_valid(aimed) or not aimed.alive):
+			aimed = null
+		if c == hero_entry():
+			lines.append("入口：勇者从这里进来")
+			if dungeon >= 0 and dungeon_phase == DG_DIG:
+				if not knock_new:
+					lines.append("左键敲这里，提前叫勇者")
+				else:
+					lines.append("右键敲这里，提前叫勇者" if aim == "entry" else "指着这一格的空处按右键，提前叫勇者")
+		if aimed != null:
+			lines.append("指着：%s" % _creature_line(aimed, aim))
+			lines.append(_knock_line(aimed, aim))
+		var things := PackedStringArray()
+		if lord_cell == c and lord_carrier == null:
+			things.append("魔王")
+		var trap: Variant = _trap_on(c)
+		if trap != null and sim_time >= trap.shown_at:
+			things.append("%s（勇者放的）：%s" % [TRAP_NAMES[trap.kind], "左键拆掉" if not knock_new else ("右键拆掉" if aim == "trap" else "指着它按右键拆掉")])
+		for nest in nests:
+			if nest.cell == c:
+				things.append("蚁巢：存着 %d 点养分%s，工蚁 %d 队" % [nest.store, "，有母蚁" if nest.has_mother else "", nest.workers_alive()])
+		for h in heroes:
+			if h.present and h.cell == c:
+				things.append("勇者（%s）：HP %d / %d" % [Eco.HERO_KINDS[h.kind].name, h.hp, h.hp_max])
+		for b in burrowers:
+			if b.alive and not b.in_soil and b.cell == c and b != aimed:
+				things.append(_creature_line(b, "t3"))
+		for a in ants:
+			if a.alive and a.cell == c and a != aimed:
+				things.append(_creature_line(a, "ant"))
+		for p in plants:
+			if p.alive and p.cell == c and p != aimed:
+				things.append(_creature_line(p, "plant"))
+		for m in mosses:
+			if m.alive and m.cell == c and m != aimed:
+				things.append(_creature_line(m, "moss"))
+		for i in mini(things.size(), Eco.HAND_TIP_MAX_LINES):
+			lines.append(things[i])
+		if things.size() > Eco.HAND_TIP_MAX_LINES:
+			lines.append("……还有 %d 个" % (things.size() - Eco.HAND_TIP_MAX_LINES))
+	return "\n".join(lines)
+
+
+## One line on creature `t` of `kind` ("moss", "plant", "ant", "t3") for the lines beside the mouse.
+func _creature_line(t: Node2D, kind: String) -> String:
+	match kind:
+		"t3":
+			return "%s%s：HP %d，带着 %d 点养分" % [Eco.SPECIES_NAMES["t3"][t.level - 1], "（幼体）" if t.young else "", t.hp, t.carried]
+		"ant":
+			return "%s %d 只%s：HP %d，带着 %d 点养分" % [Eco.SPECIES_NAMES["ant"][t.level - 1], t.members, "（工蚁）" if t.nest != null else "", t.hp, t.carried]
+		"plant":
+			return "%s：HP %d，收着 %d 点养分" % ["花苞" if t.stage == Plant.Stage.BUD else "花", t.hp, t.collected]
+	return "%s：HP %d，带着 %d 点养分" % [Eco.SPECIES_NAMES["moss"][t.level - 1], t.hp, t.carried]
+
+
+## ECO-042. What a knock would do to creature `t` of `kind`, for the lines beside the mouse.
+func _knock_line(t: Node2D, kind: String) -> String:
+	var cap := _knock_cap(t, kind)
+	var one := Rules.knock_damage(cap)
+	var left := _knocks_left(t, kind)
+	if left <= 1:
+		return "右键敲它：这一下就会敲死（不花挖掘力）"
+	if kind == "ant" and t.members > 1:
+		return "右键敲它：这一下扣 %d 点 HP（现在最大 %d 的 %d%%），整队再敲 %d 下会死（不花挖掘力）" % [one, cap, Eco.KNOCK_PERCENT, left]
+	return "右键敲它：一下扣 %d 点 HP（最大 %d 的 %d%%），再敲 %d 下会死（不花挖掘力）" % [one, cap, Eco.KNOCK_PERCENT, left]
+
+
+## Put up the lines beside the mouse ("" takes them down); the panel is as large as its text.
+func _tip_show(text: String) -> void:
+	if _tip_panel == null:
+		return
+	_tip_panel.visible = text != ""
+	if text == "" or text == _tip_label.text:
+		return
+	_tip_label.text = text
+	_tip_label.size = Vector2.ZERO
+	var need := _tip_label.get_minimum_size()
+	_tip_label.size = need
+	_tip_panel.size = need + _tip_label.position * 2.0
+
+
+## Beside the cell under the mouse and the blocks a press would dig, on the side where the
+## lines hide none of them and are nearest the mouse: right of them, under them, left of
+## them or over them. Where no side has the room, the side that hides the least.
+func _tip_place() -> void:
+	var at := _mouse_on_screen()
+	var size := _tip_panel.size
+	var lo := Vector2(4.0, HUD_TOP + 4.0)
+	var hi := Vector2(maxf(1276.0 - size.x, lo.x), maxf(720.0 - HUD_BOTTOM - 4.0 - size.y, lo.y))
+	var to_screen := _world.get_global_transform_with_canvas()
+	var u := Spec.CELL_PX
+	var keep := Rect2(at - Vector2(4, 4), Vector2(22, 26))     # the pointer itself
+	if grid.in_bounds(_hand_cell):
+		keep = keep.merge(to_screen * Rect2(Vector2(_hand_cell) * u, Vector2(u, u)))
+	for b: Vector2i in _hand_route:
+		keep = keep.merge(to_screen * Rect2(Vector2(b) * u, Vector2(u, u)))
+	var gap := 8.0
+	var spots: Array[Vector2] = [
+		Vector2(keep.end.x + gap, at.y - 10.0),
+		Vector2(at.x - 10.0, keep.end.y + gap),
+		Vector2(keep.position.x - gap - size.x, at.y - 10.0),
+		Vector2(at.x - 10.0, keep.position.y - gap - size.y)]
+	var best := lo
+	var least := INF
+	for i in spots.size():
+		var pos := Vector2(clampf(spots[i].x, lo.x, hi.x), clampf(spots[i].y, lo.y, hi.y))
+		var r := Rect2(pos, size)
+		var away := maxf(maxf(r.position.x - at.x, at.x - r.end.x), 0.0) + maxf(maxf(r.position.y - at.y, at.y - r.end.y), 0.0)
+		# what it hides counts far above how far it is; between sides about as near, the earlier one
+		var cost := r.intersection(keep).get_area() * 100.0 + away + 6.0 * i
+		if cost < least:
+			least = cost
+			best = pos
+	_tip_panel.position = best
+
+
+# ------------------------------------------------------------------ the knock (ECO-042)
+
+## The button the things in a tunnel are on, in words: the new mouse's or the one of before.
+func _knock_button() -> String:
+	return "右键" if knock_new else "左键"
+
+
+## The bodies a knock can land on, on cell `c` or a cell beside it (a body may stand across the
+## line between two cells): [[the creature, its kind, the middle of the body, its half size],
+## ...] in the world's pixels, those drawn on top first; an ant unit has one for each of its
+## ants. Crawling mosses, buds and flowers, ant units, and tier-three creatures out in a tunnel.
+func _knock_bodies(c: Vector2i) -> Array:
+	var out: Array = []
+	var u := Spec.CELL_PX
+	var ground := Vector2(0, TRAP_FLOOR_Y * u)
+	for b in burrowers:
+		if b.alive and not b.in_soil and b.phase != Burrower.Phase.DIVE and absi(b.cell.x - c.x) <= 1 and absi(b.cell.y - c.y) <= 1:
+			var body: Vector3 = KNOCK_BODY["young" if b.young else "t3"]
+			out.append([b, "t3", b.position + ground - Vector2(0, body.z), Vector2(body.x, body.y)])
+	for a in ants:
+		if a.alive and absi(a.cell.x - c.x) <= 1 and absi(a.cell.y - c.y) <= 1:
+			for m: Array in a.body_marks():
+				out.append([a, "ant", m[0], m[1]])
+	for s in mosses:
+		if s.alive and s.visible and absi(s.cell.x - c.x) <= 1 and absi(s.cell.y - c.y) <= 1:
+			var body: Vector3 = KNOCK_BODY.moss
+			var under := lerpf(MOSS_SHAFT_Y, TRAP_FLOOR_Y, clampf(s.look.seat, 0.0, 1.0)) * u
+			out.append([s, "moss", s.position + Vector2(0, under - body.z), Vector2(body.x, body.y)])
+	for p in plants:
+		if p.alive and absi(p.cell.x - c.x) <= 1 and absi(p.cell.y - c.y) <= 1:
+			var body: Vector3 = KNOCK_BODY["bud" if p.stage == Plant.Stage.BUD else "flower"]
+			out.append([p, "plant", p.position + ground - Vector2(0, body.z), Vector2(body.x, body.y)])
+	return out
+
+
+## Where the pointer is in the world's pixels (--hover: on the first creature of that cell that
+## can be knocked, or in the middle of the cell).
+func _pointer_px() -> Vector2:
+	if _hover_fixed.x < 0:
+		return _world.get_local_mouse_position()
+	for b: Array in _knock_bodies(_hover_fixed):
+		if b[0].cell == _hover_fixed:
+			return b[2]
+	return Spec.center(_hover_fixed) * Spec.CELL_PX
+
+
+## What a right press would act on with the pointer where it is, or {} (as `_knock_aim`): the
+## creature `keep` while the pointer is still on it (a held knock stays with the creature it
+## began on); else a trap whose own body the pointer is on (pulling it harms nothing, so it
+## comes before a creature standing in it); else the creature the pointer is on; else the trap
+## of the cell; else the entrance cell while a knock there calls the heroes.
+func _knock_find(keep: Node2D = null) -> Dictionary:
+	if not knock_new or grid == null or not _mouse_on_map() or not _hand_can_dig():
+		return {}
+	var c := _mouse_cell()
+	if not grid.in_bounds(c) or not grid.is_open(c):
+		return {}
+	var at := _pointer_px()
+	var bodies := _knock_bodies(c)
+	if keep != null:
+		var kept: Array = []
+		var on := false
+		for b: Array in bodies:
+			if b[0] == keep:
+				kept.append([b[2], b[3]])
+				on = on or ((at - b[2]) / b[3]).length() <= 1.0
+		if on:
+			return {"kind": _knock_held_kind, "node": keep, "id": keep.get_instance_id(), "cell": c, "marks": kept}
+	var trap_aim := {}
+	var trap: Variant = _trap_on(c)
+	if trap != null and sim_time >= trap.shown_at:
+		var body: Vector3 = KNOCK_BODY.trap
+		var mid := (Spec.center(c) + Vector2(0, TRAP_FLOOR_Y)) * Spec.CELL_PX - Vector2(0, body.z)
+		var half := Vector2(body.x, body.y)
+		trap_aim = {"kind": "trap", "node": null, "id": 0, "cell": c, "marks": [[mid, half]]}
+		if ((at - mid) / half).length() <= 1.0:
+			return trap_aim
+	var mids := PackedVector2Array()
+	var halves := PackedVector2Array()
+	for b: Array in bodies:
+		mids.append(b[2])
+		halves.append(b[3])
+	var i := Rules.knock_pick(at, mids, halves)
+	if i >= 0:
+		var t: Node2D = bodies[i][0]
+		var marks: Array = []
+		for b: Array in bodies:
+			if b[0] == t:
+				marks.append([b[2], b[3]])
+		return {"kind": bodies[i][1], "node": t, "id": t.get_instance_id(), "cell": c, "marks": marks}
+	if not trap_aim.is_empty():
+		return trap_aim
+	if dungeon >= 0 and dungeon_phase == DG_DIG and c == hero_entry():
+		return {"kind": "entry", "node": null, "id": 0, "cell": c, "marks": []}
+	return {}
+
+
+## The full HP a knock on creature `t` of `kind` is reckoned from.
+func _knock_cap(t: Node2D, kind: String) -> int:
+	match kind:
+		"plant":
+			return Eco.BUD_MAX_HP if t.stage == Plant.Stage.BUD else Eco.FLOWER_MAX_HP
+		"ant":
+			return Rules.ant_hp_cap(t.members, t.hp_cap)
+	return t.hp_cap
+
+
+## How many knocks from now kill it.
+func _knocks_left(t: Node2D, kind: String) -> int:
+	if kind == "ant":
+		return Rules.ant_knocks_to_kill(t.hp, t.members, t.hp_cap)
+	return Rules.knocks_to_kill(t.hp, _knock_cap(t, kind))
+
+
+## The player's knock lands on creature `t` of `kind` ("moss", "plant", "ant", "t3"): a part of
+## its full HP, whatever its defence, and no digging power. An ant unit loses an ant when its HP
+## no longer covers two. Knocked dead, what it held goes back to the soil as a slain one's does;
+## a flower knocked dead releases no brood. Returns whether it killed it.
+func knock(t: Node2D, kind: String) -> bool:
+	if not is_instance_valid(t) or not t.alive:
+		return false
+	var one := Rules.knock_damage(_knock_cap(t, kind))
+	var before: int = t.hp
+	var ants_before: int = t.members if kind == "ant" else 0
+	for b: Array in _knock_bodies(t.cell):
+		if b[0] == t:
+			fx.ring(b[2], Color("f4f0e6"), 4.0, 20.0, 0.22)
+	knock_stats.knocks += 1
+	_knocking = true
+	match kind:
+		"moss":
+			var got: int = t.bitten(one)
+			t.flinch()
+			if got >= 0:
+				_return_to_soil(t.cell, t.position, got, "knocked(moss %d at %d,%d)" % [t.uid, t.cell.x, t.cell.y])
+		"plant":
+			var got: int = t.bitten(one)
+			t.flinch()
+			if got >= 0:
+				_return_to_soil(t.cell, t.head_px(), got, "knocked(%s at %d,%d)" % ["bud" if t.stage == Plant.Stage.BUD else "flower", t.cell.x, t.cell.y])
+		_:
+			t.hurt(one)                   # dead, the scene's own handlers of its death return what it held (they read _knocking)
+	_knocking = false
+	var dead: bool = not t.alive
+	if dead:
+		knock_stats[kind] += 1
+		_say("敲死了%s，它带着的养分回到周围的土里" % _knock_name(t, kind))
+	elif kind == "ant" and t.members < ants_before:
+		_say("敲掉了一只蚂蚁，这一队还剩 %d 只" % t.members)
+	_hand_stale = true
+	if _log:
+		print("[eco] t=%.2f the player knocks %s at %s: %d of its %d HP%s" % [sim_time, {"moss": "a moss", "plant": "a bud or flower", "ant": "an ant unit", "t3": "a tier-three creature"}[kind], t.cell, one, before, ", and it is dead" if dead else ""])
+	return dead
+
+
+## --knocks: the first creature on cell `c` that can be knocked takes one knock.
+func _knock_staged(c: Vector2i) -> void:
+	for b: Array in _knock_bodies(c):
+		if b[0].cell == c:
+			knock(b[0], b[1])
+			return
+	print("[eco] t=%.2f --knocks: nothing on %s to knock" % [sim_time, c])
+
+
+## A right press with the new mouse: what the pointer is on takes it - a creature is knocked
+## (and knocked on while the button is held, see _knock_frame), a trap pulled out, the entrance
+## knocked on. With nothing ringed, nothing.
+func _knock_press() -> void:
+	if lost or settling != 0 or dungeon_holds() or not _mouse_on_map():
+		return
+	if _pause_blocks():
+		_say("暂停着只能看，不能下手（[F8] 改成暂停着也能下手）：按 [P] 继续" if _dungeon_long() else "暂停着不能敲，也不能叫勇者（暂停的时间不算进这一波）：按 [P] 继续")
+		return
+	var aim := _knock_find()
+	match aim.get("kind", ""):
+		"":
+			pass
+		"trap":
+			_pull_trap(aim.cell)
+		"entry":
+			_dungeon_knock()
+		_:
+			_knock_held = aim.node
+			_knock_held_kind = aim.kind
+			_knock_wait = Eco.KNOCK_REPEAT_SECONDS
+			knock(aim.node, aim.kind)
+	_hand_stale = true
+
+
+## Creature `t` of `kind` as a notice names it: "一只苔", "一队蚂蚁", "一朵花".
+func _knock_name(t: Node2D, kind: String) -> String:
+	if kind == "plant":
+		return "一个花苞" if t.stage == Plant.Stage.BUD else "一朵花"
+	return "%s%s" % ["一队" if kind == "ant" else "一只", Eco.SPECIES_NAMES[kind][t.level - 1]]
+
+
+## Every frame: what a right press would act on with the pointer where it is, and the knocks of
+## a held right button - on the creature the press began on and no other, while the pointer
+## stays on it; let go, dead or left, the press is over.
+func _knock_frame(delta: float) -> void:
+	var held: bool = _knock_held != null and is_instance_valid(_knock_held) and _knock_held.alive and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	var aim := _knock_find(_knock_held if held else null)
+	if _knock_held != null:
+		if not held or int(aim.get("id", 0)) != _knock_held.get_instance_id():
+			_knock_held = null
+		else:
+			_knock_wait -= delta
+			if _knock_wait <= 0.0:
+				_knock_wait = Eco.KNOCK_REPEAT_SECONDS
+				knock(_knock_held, _knock_held_kind)
+	if aim.get("kind", "") != _knock_aim.get("kind", "") or int(aim.get("id", 0)) != int(_knock_aim.get("id", 0)) or aim.get("cell", Vector2i(-1, -1)) != _knock_aim.get("cell", Vector2i(-1, -1)):
+		_hand_stale = true                # the lines beside the mouse name another thing now
+	if not aim.is_empty() or not _knock_aim.is_empty():
+		_hand_layer.queue_redraw()        # the ring follows the body
+	_knock_aim = aim
+
+
+## A ring round what a right press would act on: the creature (each ant of a unit), the trap,
+## or the entrance cell. Red when the next knock kills the creature.
+func _draw_knock() -> void:
+	if _knock_aim.is_empty():
+		return
+	var k := maxf(1.0, 1.0 / _camera.zoom.x)      # lines keep their width on screen when the view is small
+	var col := C_KNOCK_SAFE
+	var t: Variant = _knock_aim.get("node")
+	if t != null:
+		if not is_instance_valid(t) or not t.alive:
+			return
+		col = C_KNOCK_LAST if _knocks_left(t, _knock_aim.kind) <= 1 else C_KNOCK
+	if _knock_aim.kind == "entry":
+		var u := Spec.CELL_PX
+		_hand_layer.draw_rect(Rect2(Vector2(_knock_aim.cell) * u + Vector2(3, 3), Vector2(u - 6, u - 6)), Color(col, 0.9), false, 2.0 * k)
+		return
+	for m: Array in _knock_aim.marks:
+		var half: Vector2 = m[1] + Vector2(3, 3)
+		var pts := PackedVector2Array()
+		for i in 37:
+			var a := TAU * i / 36.0
+			pts.append(m[0] + Vector2(cos(a) * half.x, sin(a) * half.y))
+		_hand_layer.draw_polyline(pts, Color(0, 0, 0, 0.5), 4.0 * k, true)
+		_hand_layer.draw_polyline(pts, Color(col, 0.95), 2.0 * k, true)
 
 
 # ------------------------------------------------------------------ view and hud
@@ -4266,6 +5253,8 @@ func _view_zoom() -> float:
 
 
 func _apply_view() -> void:
+	_hand_down = false                  # ECO-040: the cell under the mouse jumps with the view, and a stroke of digging does not follow it
+	_hand_stale = true
 	var z := _view_zoom()
 	_camera.zoom = Vector2(z, z)
 	if VIEW_ZOOM[view] == 0.0:
@@ -4296,12 +5285,17 @@ func _refresh_title() -> void:
 		for tribe: String in Eco.TRIBES:
 			born += "%s%s" % ["" if born == "" else "、", Eco.SPECIES_NAMES[tribe][tribe_level[tribe] - 1]]
 		_title.add_theme_font_size_override("font_size", 14)
+		if _dungeon_long():
+			# ECO-041
+			_title.text = "%s · 第 %d / %d 队      挖掘力 %d      军力 %d      之后出生的：%s      [U] 账和升级  [B] 挪魔王  [P] 暂停（暂停着%s [F8]）  [R] 重来  [F4] 回自由模式" % [
+				_dungeon_spec().name, dungeon_wave, (_dungeon_spec().waves as Array).size(), dig_power, army_total(), born, "能下手" if pause_acts else "只能看"]
+			return
 		_title.text = "%s · 第 %d / %d 波（%s）      挖掘力 %d      军力 %d      之后出生的：%s      [R] 这一关重来  [F4] 回自由模式" % [
 			_dungeon_spec().name, dungeon_wave, (_dungeon_spec().waves as Array).size(), _dungeon_wave_name(), dig_power, army_total(), born]
 		return
 	if not dig_power_on and not upgrades_on:
 		_title.add_theme_font_size_override("font_size", 16)
-		_title.text = "苔与蚂蚁 · 生态循环试验：苔出生、搬运、结苞、开花、繁殖；蚂蚁吃苔、花苞和花      试验：[L] 挖掘力  [U] 升级  [F1–F3] 关卡流程  [Tab] 地图大小"
+		_title.text = "苔与蚂蚁 · 生态循环试验：苔出生、搬运、结苞、开花、繁殖；蚂蚁吃苔、花苞和花      试验：[L] 挖掘力  [U] 升级  [F1–F3] 关卡流程  [F7] 长关  [Tab] 地图大小"
 		return
 	_title.add_theme_font_size_override("font_size", 14)
 	var text := "挖掘力 %d（开局 %d，挖掉 %d，各波补了 %d）[L 关]" % [dig_power, dig_power_start, dig_stats.dug, dig_stats.earned] if dig_power_on else "挖掘力：不限 [L 开]"
@@ -4413,8 +5407,39 @@ func _build_hud() -> void:
 	_dungeon_label = _caption("", Vector2(24, 14), Vector2(100, 100), 15)
 	_dungeon_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_dungeon_panel.add_child(_dungeon_label)
-	hud.add_child(_caption("左键挖土（苔越满养分越多，金纹 = 10 以上，挖开出蚂蚁）  右键拖动或 WASD 平移  [Space] 演示  [R] 重置  [N] 换图  [T][Y] 试放三级/蚂蚁  [B] 放魔王  [I] 技能  [F] 快进  [P] 暂停  [G] 数值  [Z] 尺寸  [Esc] 退出",
-		Vector2(0, 690), Vector2(1280, 22), 13, grey))
+	# ECO-041: the long dungeon's panel, over the running game (a plain panel)
+	_long_panel = ColorRect.new()
+	_long_panel.position = Vector2(110, 300)
+	_long_panel.size = Vector2(1060, 200)
+	_long_panel.color = Color(0.06, 0.04, 0.07, 0.9)
+	_long_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_long_panel.visible = false
+	hud.add_child(_long_panel)
+	_long_label = _caption("", Vector2(24, 12), Vector2(1012, 100), 15)
+	_long_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_long_panel.add_child(_long_label)
+	_keys_label = _caption("", Vector2(0, 690), Vector2(1280, 22), 13, grey)
+	hud.add_child(_keys_label)
+	_refresh_keys_label()
+	# ECO-040: the lines beside the mouse (a plain panel)
+	_tip_panel = ColorRect.new()
+	_tip_panel.color = Color(0.06, 0.04, 0.07, 0.9)
+	_tip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tip_panel.visible = false
+	hud.add_child(_tip_panel)
+	_tip_label = _caption("", Vector2(9, 6), Vector2(10, 10), 13)
+	_tip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_tip_panel.add_child(_tip_label)
+
+
+## The bottom line: what the mouse and the keys do (ECO-040: by the hand in use).
+func _refresh_keys_label() -> void:
+	if _keys_label == null:
+		return
+	# ECO-042: the mouse by the two switches (the line has no room for more than the essentials)
+	_keys_label.text = "%s [F6]  %s  [Space] 演示  [R] 重置  [N] 换图  [T][Y] 试放三级/蚂蚁  [B] 放魔王  [I] 技能  [F] 快进  [P] 暂停  [G] 数值  [Z] 尺寸  [Esc] 退出" % [
+		"左键点土或拖着挖" if hand_new else "左键挖挨着通道的土",
+		"右键敲魔物、拆陷阱、敲入口 [F9]  中键或 WASD 平移" if knock_new else "右键或 WASD 平移 [F9]"]
 
 
 ## For the numbers view: which species, on a creature that is not of its tribe's first.

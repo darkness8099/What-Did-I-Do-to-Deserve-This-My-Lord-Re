@@ -70,6 +70,8 @@ func run(main: Node) -> int:
 	_hero_node()
 	_ambush_node()
 	_dig_power_rules()
+	_hand_rules()
+	_knock_rules()
 	_mapgen()
 	_scene(main)
 	_scene_nest(main)
@@ -93,6 +95,9 @@ func run(main: Node) -> int:
 	_scene_hero(main)
 	_scene_exp_player(main)
 	_scene_dig_power(main)
+	_scene_hand(main)
+	_scene_long(main)
+	_scene_knock(main)
 	_scene_generated(main)
 	_hero_code_rules()
 	main.hero_orig = Eco.HERO_AS_ORIGINAL
@@ -2899,6 +2904,341 @@ func _scene_dig_power(main: Node) -> void:
 	main.upgrades_on = Eco.UPGRADES_ON
 	main.dig_power_on = Eco.DIG_POWER_ON
 	main.dig_power_start = Eco.DIG_POWER_START
+	main.load_map("small")
+
+
+## ECO-040: the turns a tunnel dug along `route` takes, counted from the open cell it starts
+## beside (the one straight behind its first step, if that is open); -1 if `route` is no way a
+## tunnel can be dug along: a block that is not soil, a step that is not to the block beside,
+## a first block that touches no open cell.
+func _route_turns(g: RefCounted, route: Array[Vector2i]) -> int:
+	if route.is_empty():
+		return -1
+	var touches := false
+	for d: Vector2i in Eco.N4:
+		touches = touches or g.is_open(route[0] + d)
+	if not touches:
+		return -1
+	var turns := 0
+	for i in route.size():
+		if not g.is_soil(route[i]):
+			return -1
+		if i == 0:
+			continue
+		var step: Vector2i = route[i] - route[i - 1]
+		if absi(step.x) + absi(step.y) != 1:
+			return -1
+		if i == 1:
+			turns += 0 if g.is_open(route[0] - step) else 1
+		elif step != route[i - 1] - route[i - 2]:
+			turns += 1
+	return turns
+
+
+## ECO-040: the way a press digs to a block that touches no tunnel, and the cells a drag
+## passes over.
+func _hand_rules() -> void:
+	var field: Array[String] = ["#########", "#.......#", "#.o.....#", "#.......#", "#.......#", "#########"]
+	var g := _grid(field, _zeros(field))
+	var beside: Array[Vector2i] = Rules.dig_route(Vector2i(3, 2), g)
+	var straight: Array[Vector2i] = Rules.dig_route(Vector2i(6, 2), g)
+	var in_line := straight.size() == 4
+	for i in straight.size():
+		in_line = in_line and straight[i] == Vector2i(3 + i, 2)
+	var bent: Array[Vector2i] = Rules.dig_route(Vector2i(5, 4), g)
+	_check(beside.size() == 1 and beside[0] == Vector2i(3, 2) and in_line
+		and bent.size() == 5 and bent[4] == Vector2i(5, 4) and _route_turns(g, bent) == 1,
+		"the way dug to a block is the shortest from a tunnel through soil: the block alone when it is beside one, a straight line where there is one, one turn where it takes one")
+
+	var blocked: Array[String] = ["#########", "#.......#", "#.o.#...#", "#.......#", "#.......#", "#########"]
+	var gb := _grid(blocked, _zeros(blocked))
+	var past_rock: Array[Vector2i] = Rules.dig_route(Vector2i(6, 2), gb)
+	var gd := _grid(field, _zeros(field))
+	gd.make_den(Vector2i(4, 2))
+	var past_den: Array[Vector2i] = Rules.dig_route(Vector2i(6, 2), gd)
+	_check(past_rock.size() == 6 and past_rock[5] == Vector2i(6, 2) and _route_turns(gb, past_rock) == 2
+		and past_den.size() == 6 and past_den[5] == Vector2i(6, 2) and _route_turns(gd, past_den) == 2,
+		"it goes round rock and round a den, by the shortest way round and with the fewest turns")
+
+	var shut: Array[String] = ["#######", "#o.#.##", "####.##", "#######"]
+	var gs := _grid(shut, _zeros(shut))
+	_check(Rules.dig_route(Vector2i(4, 1), gs).is_empty() and Rules.dig_route(Vector2i(1, 1), gs).is_empty()
+		and Rules.dig_route(Vector2i(0, 0), gs).is_empty() and Rules.dig_route(Vector2i(-3, 9), gs).is_empty()
+		and Rules.dig_route(Vector2i(4, 2), gd).is_empty(),
+		"there is no way to soil shut in by rock, nor to a cell that is open, rock, a den or off the map")
+
+	var flat: Array[Vector2i] = Rules.cells_along(Vector2i(0, 0), Vector2i(3, 0))
+	var slant: Array[Vector2i] = Rules.cells_along(Vector2i(0, 0), Vector2i(2, 2))
+	var back: Array[Vector2i] = Rules.cells_along(Vector2i(0, 0), Vector2i(-1, -3))
+	var stepwise := true
+	for line: Array in [flat, slant, back]:
+		var at := Vector2i(0, 0)
+		for c: Vector2i in line:
+			stepwise = stepwise and absi(c.x - at.x) + absi(c.y - at.y) == 1
+			at = c
+	_check(flat.size() == 3 and flat[2] == Vector2i(3, 0) and slant.size() == 4 and slant[3] == Vector2i(2, 2)
+		and back.size() == 4 and back[3] == Vector2i(-1, -3) and stepwise
+		and Rules.cells_along(Vector2i(5, 5), Vector2i(5, 5)).is_empty(),
+		"the cells a drag passes over run from the one after its start to its end, each a step up, down, left or right from the one before")
+
+
+## ECO-040: the new hand in the scene. The press and the stroke are called as the mouse calls
+## them; the mouse itself, the lines beside it and what is drawn are not checked here.
+func _scene_hand(main: Node) -> void:
+	main.dig_power_start = 10
+	main.dig_power_on = true
+	main.load_map("small")
+	_frame_fail = ""
+	var total: int = main.initial_total
+	# (13, 2) is five blocks from the tunnel's end at (10, 4), whichever of the two ways is taken
+	var far_before: bool = main.grid.is_soil(Vector2i(13, 2)) and not main.grid.can_dig(Vector2i(13, 2))
+	main._hand_begin(Vector2i(13, 2))
+	var joined: bool = main.grid.is_open(Vector2i(13, 2)) and main.dig_power == 5 and main.dig_stats.dug == 5 and main._hand_tally.blocks == 5
+	# a stroke goes on over the blocks the mouse passes: two more to the right
+	for c: Vector2i in Rules.cells_along(Vector2i(13, 2), Vector2i(15, 2)):
+		main._hand_dig_to(c)
+	var along: bool = main.grid.is_open(Vector2i(14, 2)) and main.grid.is_open(Vector2i(15, 2)) and main.dig_power == 3 and main._hand_tally.blocks == 7
+	# rock and open cells cost nothing and the stroke goes on over them
+	main._hand_dig_to(Vector2i(16, 2))
+	main._hand_dig_to(Vector2i(14, 2))
+	var nothing: bool = main.dig_power == 3 and main._hand_down
+	# the power runs out on the way: (2, 7) is three blocks below the tunnel, and three are left; (4, 1) after it gets none
+	main._hand_begin(Vector2i(2, 7))
+	var spent: bool = main.grid.is_open(Vector2i(2, 7)) and main.dig_power == 0
+	main._hand_begin(Vector2i(4, 1))
+	var stopped: bool = main.grid.is_soil(Vector2i(4, 1)) and main.grid.is_soil(Vector2i(4, 3)) and main.dig_power == 0 and not main._hand_down
+	_check(far_before and joined and along and nothing and spent and stopped and main.ledger_total() == total,
+		"a press on soil that touches no tunnel digs the way to it and pays for every block, a stroke digs on over the soil it passes, and both stop where the digging power ends; the ledger holds")
+	main._hand_down = false
+	main.dig_power_on = Eco.DIG_POWER_ON
+	main.dig_power_start = Eco.DIG_POWER_START
+	main.load_map("small")
+
+
+## ECO-041. The long dungeon: time runs on in it. Upgrades are bought at any time; its first
+## party comes in when its time is up, with no screen for the overlord, and he is not moved
+## while heroes are in; a party over is settled there and then by the unchanged sums and the
+## next party's time begins; the hand works on pause by its switch. A short dungeon beside it
+## is what it was. (The heroes are struck down by the check itself.)
+func _scene_long(main: Node) -> void:
+	main.start_dungeon(Eco.DUNGEON_LONG)
+	_frame_fail = ""
+	var spec: Dictionary = Eco.DUNGEONS[Eco.DUNGEON_LONG]
+	var wait: Array = spec.seconds
+	var price := Rules.upgrade_cost("moss", 1)
+	var opens: bool = main._dungeon_long() and main.dungeon_phase == main.DG_DIG and main.dungeon_wave == 1 and is_equal_approx(main.dungeon_left, float(wait[0])) \
+		and main.dig_power == int(spec.start) and main.lord_cell.x >= 0 and main.grid.cols == int(spec.cols) and main.grid.rows == int(spec.rows)
+	var bought: bool = main.buy_upgrade("moss") == "" and main.tribe_level.moss == 2 and main.dig_power == int(spec.start) - price and main._long_spent == price
+	main.paused = true
+	var hand_on_pause: bool = not main._pause_blocks() and main._hand_can_dig()
+	main.pause_acts = false
+	var look_on_pause: bool = main._pause_blocks() and not main._hand_can_dig()
+	main.pause_acts = Eco.PAUSE_ACTS
+	main.paused = false
+	# its time runs out: the party is in, and no screen has held the game
+	var held := false
+	var t := 0.0
+	while main.dungeon_phase == main.DG_DIG and t < 200.0:
+		main.sim_advance(0.1)
+		t += 0.1
+		held = held or main.dungeon_holds()
+	var came: bool = main.dungeon_phase == main.DG_FIGHT and not held and absf(t - float(wait[0])) < 0.25 and not main.between_waves()
+	var stays: bool = main.place_lord(main.lord_cell + Vector2i(0, -1)) != ""
+	# the party is struck down: settled there and then, and the second party's time has begun
+	var before: int = main.dig_power
+	while main.dungeon_phase == main.DG_FIGHT and t < 400.0:
+		for h in main.heroes.duplicate():
+			if h.present:
+				h.hurt(99999)
+		main.sim_advance(0.1)
+		t += 0.1
+		held = held or main.dungeon_holds()
+	var info: Dictionary = main._dungeon_last.get("info", {})
+	var settled: bool = main.dungeon_phase == main.DG_DIG and not held and main.dungeon_wave == 2 and main.settling == 0 \
+		and main.dungeon_ranks.size() == 1 and main.dungeon_ranks[0] == -1 and int(info.get("kept", -1)) == before \
+		and main.dig_power == Rules.next_dig_power(before, int(info.get("bonus", 0)), int(info.get("time", 0))) \
+		and absf(main.dungeon_left - float(wait[1])) < 0.25 and int(main._dungeon_last.get("bought", -1)) == price and main._long_spent == 0
+	_check(opens and bought and hand_on_pause and look_on_pause and came and stays and settled,
+		"the long dungeon: an upgrade is bought at any time, the first party comes in with nothing held for the overlord and he is not moved while it is in, a party over is settled there and then and the next one's time begins, and the hand works on pause by its switch")
+	# a short dungeon beside it: no upgrade outside a settlement, no hand on pause
+	main.start_dungeon(0)
+	main.paused = true
+	var short_as_before: bool = not main._dungeon_long() and main.buy_upgrade("moss") != "" and main._pause_blocks() and not main._hand_can_dig()
+	main.paused = false
+	_check(short_as_before, "a short dungeon is what it was: upgrades only at a settlement, and no digging while it is paused")
+	main.leave_dungeon()
+	main.load_map("small")
+
+
+## ECO-042: what a knock takes, how many kill, and which body the pointer means.
+func _knock_rules() -> void:
+	_check(Rules.knock_damage(Eco.HP_MAX) == 6 and Rules.knock_damage(Eco.BUD_MAX_HP) == 3 and Rules.knock_damage(Eco.FLOWER_MAX_HP) == 6
+		and Rules.knock_damage(Eco.ANT_HP_MAX) == 19 and Rules.knock_damage(Rules.ant_hp_cap(1)) == 9 and Rules.knock_damage(Eco.BURROWER_HP_MAX) == 27
+		and Rules.knock_damage(3) == 1,
+		"a knock takes 30 in 100 of the full HP in whole numbers: 6 of a moss's 21, 3 of a bud's 10, 19 of an ant unit's 64 (9 of the 32 it has with one ant), 27 of a tier-three creature's 90; never under 1")
+	_check(Rules.knocks_to_kill(Eco.HP_MAX, Eco.HP_MAX) == 4 and Rules.knocks_to_kill(Eco.BUD_MAX_HP, Eco.BUD_MAX_HP) == 4
+		and Rules.knocks_to_kill(Eco.FLOWER_MAX_HP, Eco.FLOWER_MAX_HP) == 4 and Rules.knocks_to_kill(Eco.BURROWER_HP_MAX, Eco.BURROWER_HP_MAX) == 4
+		and Rules.ant_knocks_to_kill(Eco.ANT_HP_MAX, 2) == 4 and Rules.ant_knocks_to_kill(Rules.ant_hp_cap(1), 1) == 4,
+		"four knocks kill from full HP, as in the original")
+	_check(Rules.knocks_to_kill(Eco.HP_INITIAL, Eco.HP_MAX) == 3 and Rules.knocks_to_kill(6, Eco.HP_MAX) == 1 and Rules.knocks_to_kill(7, Eco.HP_MAX) == 2
+		and Rules.knocks_to_kill(0, Eco.HP_MAX) == 0 and Rules.knocks_to_kill(Eco.BURROWER_HP_INITIAL, Eco.BURROWER_HP_MAX) == 3
+		and Rules.ant_knocks_to_kill(Eco.ANT_HP_INITIAL, 2) == 3 and Rules.ant_knocks_to_kill(20, 1) == 3,
+		"from less HP fewer knocks kill: three for a newborn moss, ant unit or tier-three creature; an ant unit's count follows its cap as one ant dies")
+	var mids := PackedVector2Array([Vector2(10, 0), Vector2(30, 0)])
+	var halves := PackedVector2Array([Vector2(20, 10), Vector2(20, 10)])
+	_check(Rules.knock_pick(Vector2(0, 0), mids, halves) == 0 and Rules.knock_pick(Vector2(25, 0), mids, halves) == 1
+		and Rules.knock_pick(Vector2(20, 0), mids, halves) == 0 and Rules.knock_pick(Vector2(100, 0), mids, halves) == -1
+		and Rules.knock_pick(Vector2(30, 0), PackedVector2Array([Vector2(10, 0)]), PackedVector2Array([Vector2(20, 10)])) == 0
+		and Rules.knock_pick(Vector2(24.2, 7.1), PackedVector2Array([Vector2(10, 0)]), PackedVector2Array([Vector2(20, 10)])) == -1
+		and Rules.knock_pick(Vector2(0, 0), PackedVector2Array(), PackedVector2Array()) == -1,
+		"the pointer means the body it is on whose middle is nearest - of two as near the earlier - and none when it is on none; a body is an oval, not its box")
+
+
+## ECO-042: the player's knock in the scene. The knock, what the pointer means (--hover's cell
+## stands in for the mouse) and a right press are called as the mouse calls them; the held
+## button, the ring and the lines beside the mouse are not checked here.
+func _scene_knock(main: Node) -> void:
+	var knock_was: bool = main.knock_new
+	main.knock_new = true
+	main.dig_power_start = 10
+	main.dig_power_on = true
+	main.load_map("small")
+	_frame_fail = ""
+	for c: Vector2i in [Vector2i(5, 3), Vector2i(5, 5), Vector2i(7, 5)]:
+		main.do_dig(c, true)
+	if main.mosses.size() != 3:
+		_check(false, "three blocks of the small map dug give three mosses")
+		return
+	var total: int = main.initial_total
+	var s: Node2D = main.mosses[0]
+	var to_bud: Node2D = main.mosses[1]
+	var to_flower: Node2D = main.mosses[2]
+	# --- a moss
+	var hp0: int = s.hp
+	var one: int = Rules.knock_damage(s.hp_cap)
+	var want: int = Rules.knocks_to_kill(hp0, s.hp_cap)
+	var first: bool = not main.knock(s, "moss") and s.alive and s.hp == hp0 - one
+	var n := 1
+	while s.alive and n < 9:
+		main.knock(s, "moss")
+		n += 1
+	_check(first and one == 6 and n == want and s.carried == 0 and main.knock_stats.moss == 1 and main.knock_stats.knocks == n
+		and main.counts.slain_moss == 0 and main.counts.starved == 0 and main.ledger_total() == total,
+		"a knock takes %d of a moss's %d HP, knock %d kills it, and what it carried is back in the soil; it is counted as knocked dead, not as slain or starved" % [one, hp0, want])
+	# --- a bud and a flower
+	main._make_bud(to_bud)
+	main._make_bud(to_flower)
+	var bud: Node2D = main.plants[0]
+	var flower: Node2D = main.plants[1]
+	flower.stage = Plant.Stage.FLOWER
+	flower.hp = Eco.FLOWER_MAX_HP
+	var mosses_then: int = main.mosses.size()
+	var bud_knocks := 0
+	while bud.alive and bud_knocks < 9:
+		main.knock(bud, "plant")
+		bud_knocks += 1
+	var flower_knocks := 0
+	while flower.alive and flower_knocks < 9:
+		main.knock(flower, "plant")
+		flower_knocks += 1
+	_check(bud_knocks == 4 and flower_knocks == 4 and bud.collected == 0 and flower.collected == 0 and main.knock_stats.plant == 2
+		and main.counts.withered == 0 and main.counts.broods == 0 and main.mosses.size() == mosses_then and main.ledger_total() == total,
+		"four knocks kill a bud and a flower from full HP; what they had collected is back in the soil, and a flower knocked dead releases no brood")
+	# --- an ant unit
+	main.put_creature("ant", Vector2i(3, 4))
+	total = main.initial_total          # put_creature brings its nutrient in from outside
+	var a: Node2D = main.ants[0]
+	var a_hp: int = a.hp
+	var a_one: int = Rules.knock_damage(Rules.ant_hp_cap(a.members, a.hp_cap))
+	var a_want: int = Rules.ant_knocks_to_kill(a.hp, a.members, a.hp_cap)
+	main.knock(a, "ant")
+	var a_first: bool = a.alive and a.hp == a_hp - a_one and a.members == 2
+	main.knock(a, "ant")
+	var a_second: bool = a.alive and a.members == 1 and main.counts.ant_lost == 1
+	var a_knocks := 2
+	while a.alive and a_knocks < 9:
+		main.knock(a, "ant")
+		a_knocks += 1
+	_check(a_first and a_second and a_knocks == a_want and a_want == 3 and a.carried + a.body == 0 and main.knock_stats.ant == 1
+		and main.counts.slain_ant_units == 0 and main.counts.ant_starved == 0 and main.ledger_total() == total,
+		"an ant unit is knocked as one creature: %d of its %d HP at a knock, one ant dies when the HP no longer covers two, knock %d kills the unit, and what it held is back in the soil" % [a_one, a_hp, a_want])
+	# --- a tier-three creature: out in a tunnel it can be knocked, in the soil it is not there to knock
+	var d := Vector2i(9, 4)
+	main.put_creature("t3", d)
+	total = main.initial_total
+	var b: Node2D = main.burrowers[0]
+	var seen_out := false
+	for m: Array in main._knock_bodies(d):
+		seen_out = seen_out or m[0] == b
+	var b_want: int = Rules.knocks_to_kill(b.hp, b.hp_cap)
+	var b_knocks := 0
+	while b.alive and b_knocks < 9:
+		main.knock(b, "t3")
+		b_knocks += 1
+	main.put_creature("t3", d)
+	var under: Node2D = main.burrowers[main.burrowers.size() - 1]
+	under.enter_soil(Vector2i(9, 3))
+	var hidden := true
+	for m: Array in main._knock_bodies(d):
+		hidden = hidden and m[0] != under
+	_check(seen_out and b_knocks == b_want and b_want == 3 and b.carried == 0 and main.knock_stats.t3 == 1 and hidden
+		and main.counts.slain_t3 == 0 and main.counts.burrower_died == 0 and main.ledger_total() == main.initial_total,
+		"a tier-three creature out in a tunnel can be knocked - knock %d kills it and what it held is back in the soil - and one in the soil is not among what can be knocked" % b_want)
+	_check(main.dig_power == 10 - 3 and main.dig_stats.dug == 3 and main.knock_stats.knocks == n + bud_knocks + flower_knocks + a_knocks + b_knocks,
+		"no knock took digging power: after three blocks dug and %d knocks it stands at 7 of 10" % main.knock_stats.knocks)
+	main.dig_power_on = Eco.DIG_POWER_ON
+	main.dig_power_start = Eco.DIG_POWER_START
+	# --- what the pointer means, and a right press
+	main.load_map("small")
+	main.do_dig(Vector2i(5, 3), true)
+	var m1: Node2D = main.mosses[0]
+	main._hover_fixed = m1.cell
+	var aim: Dictionary = main._knock_find()
+	var on_moss: bool = aim.get("kind", "") == "moss" and aim.get("node") == m1 and (aim.get("marks", []) as Array).size() == 1
+	main.knock_new = false
+	var old_none: bool = main._knock_find().is_empty()
+	main.knock_new = true
+	main._hover_fixed = Vector2i(2, 4)      # an open cell with nothing on it
+	var none_on_empty: bool = main._knock_find().is_empty()
+	main._hover_fixed = Vector2i(1, 1)      # soil
+	var none_on_soil: bool = main._knock_find().is_empty()
+	main._hover_fixed = m1.cell
+	var m_hp: int = m1.hp
+	main._knock_press()
+	var pressed: bool = m1.hp == m_hp - Rules.knock_damage(m1.hp_cap) and main._knock_held == m1
+	main._knock_frame(1.0)                  # no button is down: the press is over, and no knock follows
+	var let_go: bool = main._knock_held == null and m1.hp == m_hp - Rules.knock_damage(m1.hp_cap)
+	_check(on_moss and old_none and none_on_empty and none_on_soil and pressed and let_go,
+		"a right press knocks the creature the pointer is on, once; on an empty cell or on soil it finds nothing, and with the mouse of before nothing anywhere")
+	# --- a trap under an ant unit: the trap comes first (pulling it harms nothing), then the unit
+	var tc := Vector2i(8, 4)
+	main._set_trap("stakes", tc, Eco.SKILLS.stakes[0], null)
+	main.put_creature("ant", tc)
+	var unit: Node2D = main.ants[0]
+	var unit_hp: int = unit.hp
+	main._hover_fixed = tc
+	var trap_first: bool = main._knock_find().get("kind", "") == "trap"
+	main._knock_press()
+	var pulled: bool = main.traps.is_empty() and int(main.trap_counts.get("pulled", 0)) == 1 and unit.hp == unit_hp and main._knock_held == null
+	var then_unit: bool = main._knock_find().get("kind", "") == "ant" and (main._knock_find().get("marks", []) as Array).size() == unit.members
+	_check(trap_first and pulled and then_unit, "with a trap and an ant unit under the pointer a right press pulls the trap out and does not touch the unit; after that the pointer means the unit, both its ants")
+	# --- the entrance of a dungeon
+	main.start_dungeon(0)
+	main._hover_fixed = main.hero_entry()
+	var entry_aim: bool = main._knock_find().get("kind", "") == "entry"
+	main.paused = true
+	var none_on_pause: bool = main._knock_find().is_empty()
+	main.paused = false
+	main.knock_new = false
+	var entry_old: bool = main._knock_find().is_empty()
+	main.knock_new = true
+	main._knock_press()
+	var called: bool = main.dungeon_phase != main.DG_DIG and main._dungeon_called
+	_check(entry_aim and none_on_pause and entry_old and called,
+		"in a dungeon's digging phase a right press on the entrance cell is the knock on the entrance (with nobody to answer its question the heroes come at once); not while a short dungeon is paused, and not with the mouse of before")
+	main._hover_fixed = Vector2i(-1, -1)
+	main.knock_new = knock_was
+	main.leave_dungeon()
 	main.load_map("small")
 
 

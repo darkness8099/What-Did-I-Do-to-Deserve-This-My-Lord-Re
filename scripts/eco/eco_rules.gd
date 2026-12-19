@@ -379,6 +379,141 @@ static func den_breached(den: Vector2i, grid: RefCounted) -> bool:
 	return false
 
 
+## ECO-040. The soil blocks to dig, in order, so that a tunnel comes to the soil block `target`
+## (the last of them): the shortest way to it from any open cell through soil alone - never
+## through rock or a den - and of the shortest ways one with the fewest turns, counted from
+## the open cell it starts beside. What is still equal goes by the order of Eco.N4, so the
+## same map and the same block always give the same blocks. Just [target] when it touches an
+## open cell already; empty when it is not soil or no way leads to it.
+static func dig_route(target: Vector2i, grid: RefCounted) -> Array[Vector2i]:
+	var route: Array[Vector2i] = []
+	if not grid.in_bounds(target) or not grid.is_soil(target):
+		return route
+	var cols: int = grid.cols
+	var blocks: int = cols * grid.rows
+	# A state is "the way comes into this block going this way" (block * 4 + which of N4). The
+	# search goes back from the target one layer of blocks at a time, and a layer's states are
+	# final before the next is made: the first layer with a block entered from an open cell
+	# holds the starts of all the shortest ways, each with its fewest turns.
+	var layer_of := PackedInt32Array()   # block -> the layer it is in (-1: not met)
+	layer_of.resize(blocks)
+	layer_of.fill(-1)
+	var turns := PackedInt32Array()      # state -> the fewest turns from there to the target (-1: not met)
+	turns.resize(blocks * 4)
+	turns.fill(-1)
+	var onward := PackedInt32Array()     # state -> the state after it on that way (-1: it is the target)
+	onward.resize(blocks * 4)
+	onward.fill(-1)
+	var goal := target.y * cols + target.x
+	layer_of[goal] = 0
+	var layer := PackedInt32Array()
+	for way in 4:
+		turns[goal * 4 + way] = 0
+		layer.append(goal * 4 + way)
+	var depth := 0
+	while not layer.is_empty():
+		var start := -1                   # a state of this layer whose block is entered from an open cell
+		for s in layer:
+			var c := Vector2i((s / 4) % cols, (s / 4) / cols)
+			if grid.is_open(c - Eco.N4[s % 4]) and (start < 0 or turns[s] < turns[start]):
+				start = s
+		if start >= 0:
+			var at := start
+			while at >= 0:
+				route.append(Vector2i((at / 4) % cols, (at / 4) / cols))
+				at = onward[at]
+			return route
+		var before := PackedInt32Array()  # the layer of the blocks one step farther from the target
+		for s in layer:
+			var way := s % 4
+			var p := Vector2i((s / 4) % cols, (s / 4) / cols) - Eco.N4[way]
+			if not grid.is_soil(p):
+				continue
+			var pi := p.y * cols + p.x
+			if layer_of[pi] >= 0 and layer_of[pi] != depth + 1:
+				continue                  # met sooner: no shortest way goes on through it from here
+			layer_of[pi] = depth + 1
+			for came in 4:
+				var ps := pi * 4 + came
+				var cost := turns[s] + (0 if came == way else 1)
+				if turns[ps] < 0:
+					before.append(ps)
+				if turns[ps] < 0 or cost < turns[ps]:
+					turns[ps] = cost
+					onward[ps] = s
+		layer = before
+		depth += 1
+	return route
+
+
+## ECO-040. The cells a mouse dragged from `a` to `b` has passed over, in order, without `a` and
+## with `b`: each a step up, down, left or right from the one before, along the straight line
+## between the two (a slanting line comes out as stairs).
+static func cells_along(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	var nx := absi(b.x - a.x)
+	var ny := absi(b.y - a.y)
+	var sx := 1 if b.x > a.x else -1
+	var sy := 1 if b.y > a.y else -1
+	var c := a
+	var ix := 0
+	var iy := 0
+	while ix < nx or iy < ny:
+		# the next step is the one whose middle comes first along the line
+		if iy >= ny or (ix < nx and (1 + 2 * ix) * ny < (1 + 2 * iy) * nx):
+			c.x += sx
+			ix += 1
+		else:
+			c.y += sy
+			iy += 1
+		cells.append(c)
+	return cells
+
+
+## ECO-042. What one knock of the player takes from a creature whose full HP is `cap`: as the
+## second original game's general handler, full HP x 30 / 100 in whole numbers. Never under 1
+## (ours: the original's sum comes to 0 for a full HP under 4, which no creature here has).
+static func knock_damage(cap: int) -> int:
+	@warning_ignore("integer_division")
+	return maxi(cap * Eco.KNOCK_PERCENT / 100, 1)
+
+
+## ECO-042. How many knocks from now kill a creature with `hp` left of a full `cap`.
+static func knocks_to_kill(hp: int, cap: int) -> int:
+	if hp <= 0:
+		return 0
+	var one := knock_damage(cap)
+	@warning_ignore("integer_division")
+	return (hp + one - 1) / one
+
+
+## ECO-042. The same for an ant unit of `members` whose cap with both ants alive is `cap`: a
+## knock takes its share of the cap the unit has at that moment, and the cap halves when the
+## HP no longer covers two ants.
+static func ant_knocks_to_kill(hp: int, members: int, cap: int = Eco.ANT_HP_MAX) -> int:
+	var n := 0
+	while hp > 0 and members > 0 and n < 99:
+		hp -= knock_damage(ant_hp_cap(members, cap))
+		members = ant_members_after(hp, members)
+		n += 1
+	return n
+
+
+## ECO-042. Which of the bodies the pointer at `at` means: one it is on - inside the oval of
+## that body's half size round its middle - and of several, the one whose middle is nearest,
+## measured in that body's own half sizes; of two as near, the earlier in the list. -1 when it
+## is on none. `mids` and `halves` are in the units of `at`.
+static func knock_pick(at: Vector2, mids: PackedVector2Array, halves: PackedVector2Array) -> int:
+	var best := -1
+	var least := 1.0
+	for i in mids.size():
+		var k := ((at - mids[i]) / halves[i]).length()
+		if k <= 1.0 and (best < 0 or k < least):
+			best = i
+			least = k
+	return best
+
+
 ## It settles (digs a den, or takes an empty one) only once it has spread what it had to
 ## spare.
 static func burrower_settles(carried: int) -> bool:

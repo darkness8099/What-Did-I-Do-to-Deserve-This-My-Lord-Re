@@ -795,6 +795,21 @@ const BURROWER_ALERT_HOLD := 1.5         ## seconds with no hero in sight before
 # army of 0; the cost of one block is 1 (the second game's code takes 1 a block);
 # the opening sum for our maps (430 is what the third game's first dungeon and the second
 # game's 44 x 60 dungeon start with; its first dungeon, 60 x 32, starts with 290).
+# ECO-040 (a trial for DES-006, how the game is played on a PC. The user, 2026-12-16: the
+# player digs with his own hand, and what a block holds is born on the spot). It changes the
+# hand and the eye only; what a dug block does is do_dig as before:
+#   - a press on soil that touches no tunnel digs the shortest way to it from the nearest
+#     tunnel, block after block, each settled as a dig always is (Rules.dig_route: through
+#     soil alone, and of the shortest ways one with the fewest turns). The blocks, how many
+#     they are and what they cost are shown before the press;
+#   - with the button held, the soil the mouse passes over is dug the same way;
+#   - beside the mouse a few lines say what the cell under it is and what digging it brings.
+# HAND_NEW off (key F6, --hand=old) gives the hand of before: one block a click, and only a
+# block beside a tunnel. Neither is the original's hand (a pickaxe that walks, up to 30 cells
+# a second, and digs as it goes while the button is held).
+const HAND_NEW := true
+const HAND_REFRESH_SECONDS := 0.2    ## how often what is shown for the cell under a resting mouse is worked out again (the map changes under it)
+const HAND_TIP_MAX_LINES := 6        ## most creatures named on one cell; the rest are counted
 const DIG_POWER_ON := false          ## switch: `L` in the scene, --dig-power[=<n>]
 const DIG_POWER_START := 430
 const DIG_COST := 1                  ## per block, as the second original game's code has it
@@ -889,6 +904,7 @@ const UPGRADE_COST := {"moss": [100, 300], "ant": [250, 450], "t3": [400, 450]}
 # (its stage table; sizes count our rock border, as GEN_COLS x GEN_ROWS does); `waves` are indexes
 # into HERO_WAVES. The thresholds are the original's as they stand: our creatures, army values and
 # prices are not the original's, so a letter here compares only with other runs of this trial.
+# (The table's fourth row is not the original's: ECO-041, under the table.)
 # The AI's fittings, which are the scene's and not the original's: the knock is a left click on
 # the entrance cell, then Enter to call or Backspace not to; the overlord may not stand on the
 # entrance cell and must be reachable from it (ECO-030's two rules); the game stands still while
@@ -906,6 +922,8 @@ const DUNGEONS: Array[Dictionary] = [
 	{"name": "第 1 关", "cols": 60, "rows": 32, "start": 290, "waves": [0, 1, 2], "seconds": [70, 40, 100], "low": [0, 0, 0], "high": [520, 700, 750]},
 	{"name": "第 2 关", "cols": 60, "rows": 40, "start": 320, "waves": [3, 4, 5], "seconds": [45, 80, 100], "low": [0, 0, 0], "high": [560, 750, 1000]},
 	{"name": "第 3 关", "cols": 60, "rows": 44, "start": 520, "waves": [6, 7, 8, 9, 10], "seconds": [110, 120, 90, 120, 100], "low": [0, 0, 0, 0, 0], "high": [800, 400, 750, 800, 850]},
+	# ECO-041, not the original's: the long dungeon (see the comment under this table)
+	{"name": "长关", "long": true, "cols": 60, "rows": 44, "start": 290, "waves": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "seconds": [70, 40, 100, 45, 80, 100, 110, 120, 90, 120, 100]},
 ]
 const DUNGEON_NOTICE_SECONDS := 15.0 ## the heroes are this near: a notice (450 frames in the original)
 const DUNGEON_KNOCK_LOCK := 1.0      ## seconds after "do not call" before the knock can be tried again (30 frames)
@@ -913,6 +931,65 @@ const DUNGEON_LORD_BELOW := 2        ## the overlord opens a dungeon this many c
 const DUNGEON_RANK_STEPS := 3        ## d = (high - low) / 3
 const DUNGEON_RANK_NAMES: Array[String] = ["D", "C", "B", "A", "S"]
 const DUNGEON_SCORE_RATE := 10       ## SCORE = army + digging power x 10
+# ECO-041 (a trial for DES-006; rules not settled). On 2026-12-16 the user chose the shape of a
+# run: one dungeon is one whole dungeon, and time in it runs on ("丙长关"). Only that is the
+# user's; how it is done here is the AI's. The fourth row of DUNGEONS, F7 or --dungeon=4, is such
+# a dungeon, and the three of the original (F1 .. F3) are untouched beside it.
+#   - No number of it is new; what there was is joined: the map of the largest of the three, the
+#     eleven waves of HERO_WAVES in their order as eleven parties, each coming the original's
+#     digging seconds of its wave after the party before it is over (16 minutes 15 seconds of
+#     waiting in all), the opening digging power of the first dungeon. Digging power and upgrades
+#     go through to the end.
+#   - The game does not stop for the player. A party comes in when its time is up or it is called
+#     by a knock (the knock and its question are ECO-037's), and nothing waits for the overlord:
+#     he stands in the map, and while no hero is in, B takes him to the open cell under the mouse
+#     (ECO-030's rules for where). A party over is settled there and then, by the unchanged sums
+#     (their n is the number of the party in the dungeon, 1 .. 11), with no upgrade screen and no
+#     screen for the settlement, and the next party's time begins at once - so parties never
+#     overlap. U opens a panel over the running game: the last settlement, the parties to come,
+#     the upgrades; with it open Q, E, C buy at any time (the original buys only when a wave is
+#     over, before the settlement multiplies what is left; here buying can wait until after it).
+#   - Two lines at the top left always say which party is next and when it comes, and who is in
+#     it (on the left to stay clear of the entrance, which is in the middle of the map).
+#   - Pause: in this dungeon the player's hand works while the game is paused (PAUSE_ACTS; F8).
+#     In the three short dungeons it does not, as before.
+#   - It ends when the eleventh party is over or the overlord is carried out: the result, with the
+#     original's score and without a letter - the thresholds of the letters are the original's for
+#     each wave of each of its dungeons, where the digging power starts anew three times, and they
+#     mean nothing for a sum that has been carried through eleven parties. None are made up.
+# NOT built: maps and conditions that differ from one such dungeon to the next (there is this one
+# only), anything that tunes the sums to a dungeon this long.
+const DUNGEON_LONG := 3              ## the long dungeon's row in DUNGEONS
+const PAUSE_ACTS := true             ## in the long dungeon digging, knocking, moving the overlord and buying work on pause (F8)
+const LONG_AHEAD := 3                ## how many of the parties still to come the long dungeon's panel names
+# ECO-042 (a trial for DES-006; rules not settled). The user, 2026-12-19: the player's knock stays
+# on a PC - some creatures need a knock to do something more, and the ecology is kept by killing
+# creatures now and then - it takes no digging power, and with a mouse it must be kept from
+# landing by mistake. How that is done here is the AI's, built at the user's word:
+#   - the left button is for soil alone; what is done to things in a tunnel is on the right one:
+#     the knock on a creature, the knock on the entrance (ECO-037), pulling a trap (ECO-033);
+#   - a knock lands on ONE creature, the one the pointer is on. It is ringed before the press,
+#     and beside the mouse stand its HP and how many knocks more kill it; with nothing ringed
+#     the right button does nothing. (The second original game hits every object on the cell;
+#     the user's rule of 2026-12-09 is that an effect lands on one creature.)
+#   - a press is one knock; held, it knocks on every KNOCK_REPEAT_SECONDS, but only the creature
+#     the press began on, and only while the pointer stays on it;
+#   - a knock takes KNOCK_PERCENT of the creature's full HP whatever its defence (the second
+#     game's general handler: full HP x 30 / 100 in whole numbers, so four knocks kill from full
+#     HP). A creature knocked dead dies as a slain one does: what it held goes back to the soil;
+#   - the view is dragged with the middle button, the right one being taken.
+# KNOCK_NEW off (key F9, --knock=old) gives the mouse of before: a left click pulls a trap or
+# knocks on the entrance, the right button drags the view, and no creature can be knocked.
+# Chosen by the AI: an ant unit is one creature (a knock takes its share of the cap the unit
+# has now, with two ants or one); a bud's full HP is BUD_MAX_HP, a flower's FLOWER_MAX_HP; a
+# flower knocked dead releases no brood (as one eaten); a tier-three creature can be knocked
+# only while it is out in a tunnel; nests, dens, the overlord and heroes cannot be knocked (in
+# the original a knock does nothing to a hero); where a trap and a creature are both under the
+# pointer the trap is pulled (that harms nothing). NOT built: knocks that set something off (no
+# creature of the trial has one yet), the original's "not while it is changing or breeding".
+const KNOCK_NEW := true
+const KNOCK_PERCENT := 30            ## of the creature's full HP, a knock
+const KNOCK_REPEAT_SECONDS := 0.35   ## held: one knock this often, in real seconds. A placeholder: how fast the original's pickaxe repeats has not been read
 
 const STAGE_TICK := 1.0              ## bud and flower act once per second
 

@@ -60,6 +60,9 @@ const HIT_AT := 0.24              ## seconds into the attack clip where the jaws
 const DEATH_SECONDS := 0.62       ## length of the death clip
 const DISSOLVE_SECONDS := 0.9
 const NO_CELL := Vector2i(-9999, -9999)
+const BODY_SIDE_HALF := Vector2(20, 13)   ## ECO-042: half the size of one ant as drawn from the side, pixels (measured on the sheet, a little over)
+const BODY_SIDE_MID_PX := 9.5            ## ... and the middle of its body above the floor it stands on
+const BODY_TOP_HALF := Vector2(13, 20)    ## ... and half its size as drawn from above
 
 var grid: RefCounted
 var rng: RandomNumberGenerator
@@ -525,4 +528,18 @@ func ant_points() -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	for a in _ants:
 		out.append(_point(a.off))
+	return out
+
+
+## ECO-042. Where the body of each living ant is drawn, for the pointer: [its middle in the
+## scene's pixels, its half size] for each. Seen from the side an ant stands on the floor of
+## its cell; seen from above (in a shaft) the middle of the sprite is the middle of its body.
+func body_marks() -> Array:
+	var out: Array = []
+	for a in _ants:
+		var at: Vector2 = position + a.look.position
+		if a.look.heading == Look.Heading.RIGHT or a.look.heading == Look.Heading.LEFT:
+			out.append([at + Vector2(0, Look.FLOOR_Y * Spec.CELL_PX - BODY_SIDE_MID_PX), BODY_SIDE_HALF])
+		else:
+			out.append([at, BODY_TOP_HALF])
 	return out
