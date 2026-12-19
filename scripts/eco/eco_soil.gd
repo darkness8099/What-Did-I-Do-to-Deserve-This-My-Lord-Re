@@ -8,6 +8,9 @@ extends Node2D
 ## (SHOW_RATE points per second), so a block that keeps gaining and losing a point looks
 ## like moss creeping out and back, never like a blink.
 ## Exact amounts are in the G overlay. Drawing only: the amounts live in the grid.
+##
+## DEV-002: only the blocks whose drawn amount is still on its way are gone through each frame
+## (before, every block of the map was, and written again, whenever any one of them moved).
 
 const Spec := preload("res://scripts/burrow/grid_spec.gd")
 const SoilShader := preload("res://scripts/soil/soil_surface.gdshader")
@@ -19,7 +22,7 @@ var grid: RefCounted
 var _shown := PackedFloat32Array()
 var _image: Image
 var _texture: ImageTexture
-var _dirty := true
+var _moving := {}                 ## block (row * cols + column) -> true: its drawn amount, or what it is, is to be brought up to date
 
 
 func setup(g: RefCounted) -> void:
@@ -40,8 +43,9 @@ func setup(g: RefCounted) -> void:
 	quad.scale = Vector2(grid.cols, grid.rows) * Spec.CELL_PX
 	quad.material = mat
 	add_child(quad)
-	grid.nutrient_changed.connect(func(_c: Vector2i, _a: int, _b: int) -> void: _dirty = true)
-	grid.cell_changed.connect(func(_c: Vector2i) -> void: _dirty = true)
+	grid.nutrient_changed.connect(func(c: Vector2i, _a: int, _b: int) -> void: _moving[c.y * grid.cols + c.x] = true)
+	# dug, or made into a den or out of one: what it holds went with that, without a word from the grid
+	grid.cell_changed.connect(func(c: Vector2i) -> void: _moving[c.y * grid.cols + c.x] = true)
 	grid.was_reset.connect(clear)
 
 
@@ -60,6 +64,7 @@ static func tier(n: int) -> int:
 ## Show the real amounts at once (new map, reset).
 func clear() -> void:
 	_snap()
+	_moving.clear()
 	if _texture != null:
 		_texture.update(_image)
 
@@ -69,7 +74,6 @@ func _snap() -> void:
 		for x in grid.cols:
 			_shown[y * grid.cols + x] = grid.nutrient(Vector2i(x, y))
 	_write()
-	_dirty = false
 
 
 func _write() -> void:
@@ -80,16 +84,19 @@ func _write() -> void:
 
 
 func advance(delta: float) -> void:
-	if not _dirty:
+	if _moving.is_empty():
 		return
-	var still_moving := false
-	for y in grid.rows:
-		for x in grid.cols:
-			var i: int = y * grid.cols + x
-			var want := float(grid.nutrient(Vector2i(x, y)))
-			if _shown[i] != want:
-				_shown[i] = move_toward(_shown[i], want, SHOW_RATE * delta)
-				still_moving = still_moving or _shown[i] != want
-	_write()
+	var cols: int = grid.cols
+	var arrived: Array[int] = []
+	for i: int in _moving:
+		@warning_ignore("integer_division")
+		var c := Vector2i(i % cols, i / cols)
+		var want := float(grid.nutrient(c))
+		var now := move_toward(_shown[i], want, SHOW_RATE * delta)
+		_shown[i] = now
+		_image.set_pixel(c.x, c.y, Color(now, 1.0 if grid.is_soil(c) else 0.0, 0.0))
+		if now == want:
+			arrived.append(i)
+	for i in arrived:
+		_moving.erase(i)
 	_texture.update(_image)
-	_dirty = still_moving

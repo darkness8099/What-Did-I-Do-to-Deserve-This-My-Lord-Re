@@ -65,6 +65,18 @@ func can_dig(c: Vector2i) -> bool:
 	return not _dens.has(c) and super.can_dig(c)
 
 
+## The cells one byte each, row by row, for a search that reads many of them (DEV-002: asking
+## cell by cell was most of what Rules.dig_route took): Spec.SOIL only where a block can be
+## dug - a den reads as Spec.ROCK - and Spec.OPEN, Spec.ROCK as they are. To be read only.
+func search_cells() -> PackedByteArray:
+	if _dens.is_empty():
+		return _cells
+	var out := _cells.duplicate()
+	for c: Vector2i in _dens:
+		out[c.y * cols + c.x] = Spec.ROCK
+	return out
+
+
 ## Hollow a soil block out into a den and return the nutrient that was in it (the caller
 ## decides where it goes); -1 if the cell is not soil.
 func make_den(c: Vector2i) -> int:

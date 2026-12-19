@@ -3,6 +3,7 @@ extends RefCounted
 ## takes what it needs and returns what happened, so the self-test can call them directly.
 
 const Eco := preload("res://scripts/eco/eco_spec.gd")
+const Spec := preload("res://scripts/burrow/grid_spec.gd")
 
 
 ## One movement decision. `can_enter` is terrain only: other creatures never block.
@@ -390,7 +391,13 @@ static func dig_route(target: Vector2i, grid: RefCounted) -> Array[Vector2i]:
 	if not grid.in_bounds(target) or not grid.is_soil(target):
 		return route
 	var cols: int = grid.cols
-	var blocks: int = cols * grid.rows
+	var rows: int = grid.rows
+	var blocks: int = cols * rows
+	# DEV-002: the cells are read from one array of bytes and by their numbers; the search
+	# itself, and so the way it gives, is as before.
+	var kinds: PackedByteArray = grid.search_cells()
+	var step_x := PackedInt32Array([Eco.N4[0].x, Eco.N4[1].x, Eco.N4[2].x, Eco.N4[3].x])
+	var step_y := PackedInt32Array([Eco.N4[0].y, Eco.N4[1].y, Eco.N4[2].y, Eco.N4[3].y])
 	# A state is "the way comes into this block going this way" (block * 4 + which of N4). The
 	# search goes back from the target one layer of blocks at a time, and a layer's states are
 	# final before the next is made: the first layer with a block entered from an open cell
@@ -413,10 +420,24 @@ static func dig_route(target: Vector2i, grid: RefCounted) -> Array[Vector2i]:
 	var depth := 0
 	while not layer.is_empty():
 		var start := -1                   # a state of this layer whose block is entered from an open cell
+		var soil_s := PackedInt32Array()  # the states of this layer entered from a soil block, in order,
+		var soil_p := PackedInt32Array()  # and that block
 		for s in layer:
-			var c := Vector2i((s / 4) % cols, (s / 4) / cols)
-			if grid.is_open(c - Eco.N4[s % 4]) and (start < 0 or turns[s] < turns[start]):
-				start = s
+			var way := s & 3
+			var b := s >> 2
+			var px := b % cols - step_x[way]
+			@warning_ignore("integer_division")
+			var py := b / cols - step_y[way]
+			if px < 0 or py < 0 or px >= cols or py >= rows:
+				continue
+			var pi := py * cols + px
+			var kind := kinds[pi]
+			if kind == Spec.OPEN:
+				if start < 0 or turns[s] < turns[start]:
+					start = s
+			elif kind == Spec.SOIL:
+				soil_s.append(s)
+				soil_p.append(pi)
 		if start >= 0:
 			var at := start
 			while at >= 0:
@@ -424,12 +445,10 @@ static func dig_route(target: Vector2i, grid: RefCounted) -> Array[Vector2i]:
 				at = onward[at]
 			return route
 		var before := PackedInt32Array()  # the layer of the blocks one step farther from the target
-		for s in layer:
-			var way := s % 4
-			var p := Vector2i((s / 4) % cols, (s / 4) / cols) - Eco.N4[way]
-			if not grid.is_soil(p):
-				continue
-			var pi := p.y * cols + p.x
+		for n in soil_s.size():
+			var s := soil_s[n]
+			var way := s & 3
+			var pi := soil_p[n]
 			if layer_of[pi] >= 0 and layer_of[pi] != depth + 1:
 				continue                  # met sooner: no shortest way goes on through it from here
 			layer_of[pi] = depth + 1

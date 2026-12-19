@@ -415,6 +415,8 @@ var _drag := false
 var _hand_layer: Node2D            ## ECO-040: draws the blocks a press would dig
 var _hand_cell := Vector2i(-1, -1) ## the cell under the mouse that the next three were worked out for ((-1, -1): the mouse is not on the map)
 var _hand_route: Array[Vector2i] = []  ## the blocks a press there would dig, in order
+var _hand_route_for := Vector3i(-1, -1, -1)   ## DEV-002: the cell and the state of the grid (_grid_rev) that way was worked out for
+var _grid_rev := 0                 ## DEV-002: goes up whenever a cell of the grid changes kind
 var _hand_stale := true            ## the map has been changed by the hand since
 var _hand_age := 0.0               ## seconds since they were worked out
 var _hand_down := false            ## the left button is held on a stroke of digging
@@ -677,6 +679,9 @@ func load_map(kind: String, seed := Eco.GEN_SEED) -> void:
 		for i in plan.size():
 			_demo_steps.append([0.6 + Eco.GEN_DEMO_DIG_EVERY * i, plan[i]])
 	initial_total = grid.soil_total()
+	_grid_rev += 1                      # DEV-002: another grid; and from here on every change of a cell
+	grid.cell_changed.connect(func(_c: Vector2i) -> void: _grid_rev += 1)
+	grid.was_reset.connect(func() -> void: _grid_rev += 1)
 	if _stats_on:
 		_st = {"changes": 0, "sec": {}, "cells": {}}
 		grid.nutrient_changed.connect(_on_soil_stat)
@@ -4056,6 +4061,51 @@ func count_alive(stage := -1) -> int:
 	return n
 
 
+## For every moss, in the order of `mosses`, the lean it is to take: to its own side when
+## another one is within 0.8 of a cell of it, and 0 when none is. Of several such it goes by
+## the first in that order, as the plain search of every moss against every other did before
+## DEV-002; here the others are looked for only among those standing in the nine cells round
+## it, so the work grows with the number of mosses and no longer with its square.
+func _lane_wants() -> PackedFloat32Array:
+	var n := mosses.size()
+	var wants := PackedFloat32Array()
+	wants.resize(n)
+	if n < 2:
+		return wants
+	var stride := 1024                    # a cell's number: row * stride + column
+	var cell_of := PackedInt32Array()
+	cell_of.resize(n)
+	var by_cell := {}                     # cell number -> the mosses in it another can lean away from: their places in `mosses`, rising
+	for i in n:
+		var o := mosses[i]
+		var key := floori(o.pos.y) * stride + floori(o.pos.x)
+		cell_of[i] = key
+		if o.alive and not o.held:
+			if by_cell.has(key):
+				by_cell[key].append(i)
+			else:
+				by_cell[key] = [i]
+	for i in n:
+		var s := mosses[i]
+		if not s.alive or s.held or s.fan > 0.0:
+			continue
+		var first := n                    # the place of the first one near it
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				var there: Variant = by_cell.get(cell_of[i] + dy * stride + dx)
+				if there == null:
+					continue
+				for j: int in there:
+					if j >= first:
+						break
+					if j != i and s.pos.distance_to(mosses[j].pos) < 0.8:
+						first = j
+						break
+		if first < n:
+			wants[i] = -LANE if s.uid < mosses[first].uid else LANE
+	return wants
+
+
 func sim_advance(delta: float) -> void:
 	sim_time += delta
 	if dungeon_phase == DG_DIG:
@@ -4116,15 +4166,10 @@ func sim_advance(delta: float) -> void:
 		_knock_i += 1
 	# Mosss pass through each other; when two overlap, each leans to its own side so
 	# both stay readable. Purely visual.
-	for s in mosses:
-		if _warp > 1:
-			break                     # measuring run: nobody is watching
-		var want := 0.0
-		for o in mosses:
-			if o != s and o.alive and s.alive and not s.held and not o.held and s.fan <= 0.0 and s.pos.distance_to(o.pos) < 0.8:
-				want = -LANE if s.uid < o.uid else LANE
-				break
-		s.lane = move_toward(s.lane, want, delta * 0.45)
+	if _warp <= 1:                        # in a measuring run nobody is watching
+		var wants := _lane_wants()
+		for i in mosses.size():
+			mosses[i].lane = move_toward(mosses[i].lane, wants[i], delta * 0.45)
 	soil.advance(delta)
 	fx.advance(delta)
 	if _exp_due("dig", exp_dig):
@@ -4444,6 +4489,7 @@ func _process(delta: float) -> void:
 			# ECO-042 with the hand of before: lines beside the mouse only for what a right press would act on
 			_hand_cell = _mouse_cell()
 			_hand_route.clear()
+			_hand_route_for = Vector3i(-1, -1, -1)
 			_tip_show(_tip_text(_hand_cell) if not _knock_aim.is_empty() else "")
 			if _tip_panel.visible:
 				_tip_place()
@@ -4746,6 +4792,9 @@ func _hand_dig_to(c: Vector2i) -> void:
 ## Every frame with the new hand: go on with a stroke of digging, and keep what is shown for
 ## the cell under the mouse (worked out again when the mouse comes to another cell, when the
 ## hand has dug, and a few times a second, since the map changes by itself).
+## DEV-002: of that, the way to the cell is searched for again only when the mouse is on
+## another cell or a cell of the grid has changed; the lines beside the mouse still follow the
+## amounts and the creatures a few times a second.
 func _hand_frame(delta: float) -> void:
 	var on_map := _mouse_on_map()
 	var at := _mouse_cell() if on_map else Vector2i(-1, -1)
@@ -4763,9 +4812,12 @@ func _hand_frame(delta: float) -> void:
 		_hand_cell = at
 		_hand_stale = false
 		_hand_age = 0.0
-		_hand_route.clear()
-		if on_map and _hand_can_dig():
+		if not (on_map and _hand_can_dig()):
+			_hand_route.clear()
+			_hand_route_for = Vector3i(-1, -1, -1)
+		elif _hand_route_for != Vector3i(at.x, at.y, _grid_rev):
 			_hand_route = Rules.dig_route(at, grid)
+			_hand_route_for = Vector3i(at.x, at.y, _grid_rev)
 		_tip_show(_tip_text(at) if on_map and settling == 0 and not lost and not dungeon_holds() else "")
 		_hand_layer.queue_redraw()
 	if _tip_panel.visible:
