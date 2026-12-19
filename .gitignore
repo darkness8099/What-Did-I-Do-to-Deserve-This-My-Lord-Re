@@ -13,3 +13,10 @@ art_src/**/.kilncache/
 
 # Local Python environment for the sprite tool
 art_src/.venv/
+
+# AI tools' own folders stay out of the repository (the user's rule, see AGENTS.md)
+.claude/
+.codex/
+.cursor/
+.gemini/
+.aider*
