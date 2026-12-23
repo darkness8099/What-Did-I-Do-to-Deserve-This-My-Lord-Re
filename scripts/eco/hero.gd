@@ -44,7 +44,8 @@ extends Node2D
 ## it would hit, and a wizard asks it which way to shoot along a line (`bolt_at`).
 ##
 ## The look (ART-009): a job with pre-rendered sprites (`LOOKS`; the swordsman, the warrior and the hunter so far) shows
-## them through hero_look.gd, posed from this script's own phase and time. Every other job
+## them through hero_look.gd, posed from this script's own phase and time (ART-018: the swordsman's can be the
+## H sprites, `h_swordsman`). Every other job
 ## keeps the placeholder drawn in code. The marks over the head (ECO-032's placeholders) are
 ## drawn in code for all of them; HP is not drawn over the head.
 
@@ -89,6 +90,12 @@ const LOOKS := {
 	"ハンター": preload("res://assets/spritekiln/hunter/hunter.tscn"),
 	"魔法使い": preload("res://assets/spritekiln/mage/mage.tscn"),
 }
+## ART-018. The H swordsman of ART-017 (drawn straight on the pixel grid; same rows, clips, durations and events
+## as LOOKS' swordsman), shown instead of LOOKS' one while `h_swordsman` is on. A trial: the scene's [F10] turns it
+## off and on, on the heroes in the map as well.
+const H_SWORDSMAN := preload("res://assets/hero_h/swordsman_h/swordsman_h.tscn")
+const HSwordsmanColors := preload("res://scripts/hero/swordsman_h_colors.gd")
+static var h_swordsman := true
 ## ART-010. Job -> tier -> the sprites of that tier, where the tier changes a shape and not only a colour: the
 ## crest on the warrior's helm (none at tier 0, low at tier 1; LOOKS has the tier-two one, which tier 3 keeps
 ## until a taller one is made).
@@ -217,6 +224,8 @@ var _rng := RandomNumberGenerator.new()
 var _heal_carry := 0.0             ## ECO-032: parts of a point of HP not yet given
 var _look: HeroLook                ## ART-009: its sprites (hero_look.gd); null for a job still drawn in code
 var _stun_age := 0.0               ## ECO-035: seconds since the fright it is in began
+var _main := -1                    ## ART-018: what `wear` was given, kept for `restyle`
+var _tier := -1
 
 
 func _set_look(scene: PackedScene) -> void:
@@ -234,18 +243,43 @@ func _set_look(scene: PackedScene) -> void:
 func wear(main: int, tier: int) -> void:
 	if _look == null:
 		return
+	_main = main
+	_tier = tier
 	var by_tier: Dictionary = TIER_LOOKS.get(job, {})
 	if by_tier.has(tier):
 		_set_look(by_tier[tier])
 	var pairs: Array = []
 	var mains: Array = HeroColors.MAIN.get(job, [])
 	var tiers: Array = HeroColors.TIER.get(job, [])
+	if _is_h_swordsman():
+		mains = HSwordsmanColors.MAIN
+		tiers = HSwordsmanColors.TIER
 	if main >= 0 and main < mains.size():
 		pairs.append_array(mains[main])
 	if tier >= 0 and tier < tiers.size():
 		pairs.append_array(tiers[tier])
 	_look.recolor(pairs)
 	_sync()
+
+
+## ART-018. The sprites of its job as `h_swordsman` says now. The scene calls it on every hero in the map when
+## [F10] turns the trial; a hero of another job is left as it is.
+func restyle() -> void:
+	if _look == null or job != "剣士":
+		return
+	_set_look(_job_look())
+	if _main >= 0 or _tier >= 0:
+		wear(_main, _tier)
+	else:
+		_sync()
+
+
+func _job_look() -> PackedScene:
+	return H_SWORDSMAN if job == "剣士" and h_swordsman else LOOKS[job]
+
+
+func _is_h_swordsman() -> bool:
+	return job == "剣士" and h_swordsman
 
 
 ## Comes in on open cell `at` as hero number `k` of Eco.HERO_KINDS.
@@ -283,7 +317,7 @@ func setup(g: RefCounted, id: int, at: Vector2i, k: int) -> void:
 				known[Vector2i(x, y)] = true
 	z_index = 3
 	if LOOKS.has(job) and _look == null:
-		_set_look(LOOKS[job])
+		_set_look(_job_look())
 	phase = Phase.ENTER
 	_t = 0.0
 	_dur = ENTER_SECONDS

@@ -3885,7 +3885,7 @@ func _long_move_lord() -> void:
 	_say(why if why != "" else "魔王挪到 %s：勇者进来以后就不能再挪" % c)
 
 
-## The dungeon's input: F1 to F4, F7 and F8 at any time, and everything else while a dungeon is
+## The dungeon's input: F1 to F4, F7, F8 and F10 at any time, and everything else while a dungeon is
 ## being played. True: the event has been dealt with here. False: the scene's own handling has
 ## it (digging, the upgrade screen, the view, the other trials' keys).
 func _dungeon_input(event: InputEvent) -> bool:
@@ -3901,6 +3901,13 @@ func _dungeon_input(event: InputEvent) -> bool:
 			KEY_F8:
 				pause_acts = not pause_acts           # ECO-041
 				_say("长关里暂停的时候：照样能挖、%s、挪魔王、买升级（试验）" % ("敲魔物、拆陷阱、敲入口" if knock_new else "敲入口") if pause_acts else "长关里暂停的时候：只能看，不能下手（和短关一样）")
+				return true
+			KEY_F10:
+				Hero.h_swordsman = not Hero.h_swordsman     # ART-018
+				for h in heroes:
+					h.restyle()
+				_refresh_keys_label()
+				_say("剑士的样子：H 直绘的新剑士（试装，ART-018）" if Hero.h_swordsman else "剑士的样子：原来的预渲染剑士")
 				return true
 			KEY_F4:
 				if dungeon >= 0:
@@ -5489,9 +5496,10 @@ func _refresh_keys_label() -> void:
 	if _keys_label == null:
 		return
 	# ECO-042: the mouse by the two switches (the line has no room for more than the essentials)
-	_keys_label.text = "%s [F6]  %s  [Space] 演示  [R] 重置  [N] 换图  [T][Y] 试放三级/蚂蚁  [B] 放魔王  [I] 技能  [F] 快进  [P] 暂停  [G] 数值  [Z] 尺寸  [Esc] 退出" % [
+	_keys_label.text = "%s [F6]  %s  [Space] 演示  [R] 重置  [N] 换图  [T][Y] 试放三级/蚂蚁  [B] 放魔王  [I] 技能  [F] 快进  [P] 暂停  [G] 数值  [Z] 尺寸  [F10] %s  [Esc] 退出" % [
 		"左键点土或拖着挖" if hand_new else "左键挖挨着通道的土",
-		"右键敲魔物、拆陷阱、敲入口 [F9]  中键或 WASD 平移" if knock_new else "右键或 WASD 平移 [F9]"]
+		"右键敲魔物、拆陷阱、敲入口 [F9]  中键或 WASD 平移" if knock_new else "右键或 WASD 平移 [F9]",
+		"新剑士" if Hero.h_swordsman else "旧剑士"]
 
 
 ## For the numbers view: which species, on a creature that is not of its tribe's first.
